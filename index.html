@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0B1526">
 <title>ValcoPrint QR — Imprime desde tu celular</title>
 <style>
@@ -40,8 +40,9 @@
   .app {
     max-width: 520px;
     margin: 0 auto;
-    padding: 16px 14px 32px;
+    padding: 16px 14px calc(16px + env(safe-area-inset-bottom));
     min-height: 100vh;
+    min-height: 100dvh;
     display: flex;
     flex-direction: column;
   }
@@ -51,6 +52,28 @@
     gap: 12px;
     padding: 10px 4px 14px;
   }
+  .brand-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .fs-btn {
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    border-radius: 11px;
+    border: 1px solid var(--border-soft);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--cyan);
+    font-size: 1.05rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .fs-btn:active { transform: scale(0.95); }
+  .fs-btn:hover { border-color: var(--cyan); background: var(--cyan-dim); }
   .logo-wrap {
     width: 48px;
     height: 48px;
@@ -699,6 +722,21 @@
     display: flex;
     justify-content: center;
   }
+  .cedula-fix-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+    margin-bottom: 8px;
+  }
+  .cedula-swap-row {
+    margin-bottom: 10px;
+  }
+  .single-corner-row {
+    margin-bottom: 10px;
+  }
+  .full-ghost {
+    width: 100%;
+  }
 </style>
 </head>
 <body>
@@ -744,6 +782,7 @@
         <span id="connBadge" class="badge badge-demo hidden">Modo prueba</span>
       </div>
     </div>
+    <button type="button" class="fs-btn" id="btnFullscreen" title="Pantalla completa" aria-label="Pantalla completa">⛶</button>
   </header>
 
   <nav class="steps" aria-label="Pasos">
@@ -877,8 +916,22 @@
 
         <div class="tool-row-3" id="editorToolsRow">
           <button type="button" class="ghost-btn" id="btnAdjustCrop">✂ Esquinas</button>
-          <button type="button" class="ghost-btn" id="btnRotate">↻ Rotar 90°</button>
+          <button type="button" class="ghost-btn" id="btnRotate">↻ Girar 90°</button>
           <button type="button" class="ghost-btn" id="btnReset">↺ Reiniciar</button>
+        </div>
+
+        <div id="singleCornerRow" class="single-corner-row hidden">
+          <button type="button" class="ghost-btn full-ghost" id="btnToggleRoundCorners">Esquinas: Rectas</button>
+        </div>
+
+        <div id="cedulaFixArea" class="hidden">
+          <div class="cedula-fix-row">
+            <button type="button" class="ghost-btn" id="btnRetakeFront">Repetir frente</button>
+            <button type="button" class="ghost-btn" id="btnRetakeBack">Repetir reverso</button>
+          </div>
+          <div class="cedula-swap-row">
+            <button type="button" class="ghost-btn full-ghost" id="btnSwapFaces">⇄ Intercambiar caras</button>
+          </div>
         </div>
       </div>
     </div>
@@ -896,7 +949,7 @@
 
     <div class="btn-stack">
       <button type="button" class="primary-btn" id="btnUseThis">Usar este</button>
-      <button type="button" class="ghost-btn" id="btnBackTo1">Cambiar archivo</button>
+      <button type="button" class="ghost-btn" id="btnBackTo1">← Atrás</button>
     </div>
   </section>
 
@@ -940,7 +993,7 @@
 
     <div class="btn-stack">
       <button type="button" class="primary-btn" id="btnSendPrint">Enviar a imprimir</button>
-      <button type="button" class="ghost-btn" id="btnBackTo2">Volver</button>
+      <button type="button" class="ghost-btn" id="btnBackTo2">← Atrás</button>
     </div>
   </section>
 
@@ -1035,6 +1088,7 @@ const state = {
   idDragging: false,
   idDragStartX: 0,
   idDragStartY: 0,
+  roundedCorners: false,
   pollTimer: null,
   activeJobId: null
 };
@@ -1773,6 +1827,8 @@ function openCropEditor(sourceCanvas, corners, target, tipText, applyLabel, defa
   $('cropEditorArea').classList.remove('hidden');
   $('normalPreviewArea').classList.add('hidden');
   $('letterPreviewBadgeWrap').classList.add('hidden');
+  $('cedulaFixArea').classList.add('hidden');
+  $('singleCornerRow').classList.add('hidden');
   $('btnUseThis').classList.add('hidden');
   $('btnBackTo1').classList.add('hidden');
   $('multiThumbStrip').classList.add('hidden');
@@ -1787,6 +1843,8 @@ function closeCropEditor() {
   $('cropEditorArea').classList.add('hidden');
   $('normalPreviewArea').classList.remove('hidden');
   $('letterPreviewBadgeWrap').classList.toggle('hidden', !state.esCedula);
+  $('cedulaFixArea').classList.toggle('hidden', !state.esCedula);
+  $('singleCornerRow').classList.toggle('hidden', state.esCedula || !state.singleSourceCanvas);
   $('btnUseThis').classList.remove('hidden');
   $('btnBackTo1').classList.remove('hidden');
 }
@@ -1842,8 +1900,30 @@ function composeImagesToBase(images) {
   return c;
 }
 
+// Dibuja un trazado de rectángulo con esquinas redondeadas compatible con cualquier navegador
+function drawRoundedRectPath(ctx, x, y, w, h, radius) {
+  const r = Math.max(0, Math.min(radius, w * 0.25, h * 0.25));
+  if (typeof ctx.roundRect === 'function') {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    return;
+  }
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
 // Compone frente y reverso de cédula al 150% en una hoja Carta (215.9 x 279.4 mm)
 // Tarjeta ID estándar: 85.6 x 53.98 mm -> al 150% = 128.4 x 80.97 mm
+// Radio de esquinas redondeadas real de cédula colombiana: ~3.2 mm sobre 85.6 mm
 function composeCedula150(frontCanvas, backCanvas) {
   const DPI = 180; // ~1530 x 1980 px (alta nitidez y peso liviano)
   const mmToPx = (mm) => (mm / 25.4) * DPI;
@@ -1882,10 +1962,24 @@ function composeCedula150(frontCanvas, backCanvas) {
     const dh = ch * scale;
     const dx = x + (cardW - dw) / 2;
     const dy = y + (cardH - dh) / 2;
+    const cornerRadius = (3.2 / 85.6) * dw;
+
+    // Máscara de esquinas redondeadas blancas (elimina los 4 triangulitos negros de la mesa)
+    ctx.save();
+    drawRoundedRectPath(ctx, dx, dy, dw, dh, cornerRadius);
+    ctx.clip();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(dx, dy, dw, dh);
     ctx.drawImage(src, dx, dy, dw, dh);
-    ctx.strokeStyle = 'rgba(0,0,0,0.14)';
+    ctx.restore();
+
+    // Borde sutil profesional tipo fotocopia real
+    ctx.save();
+    drawRoundedRectPath(ctx, dx, dy, dw, dh, cornerRadius);
+    ctx.strokeStyle = 'rgba(0,0,0,0.12)';
     ctx.lineWidth = 2;
-    ctx.strokeRect(dx, dy, dw, dh);
+    ctx.stroke();
+    ctx.restore();
   }
 
   drawCard(frontCanvas, startX, startY);
@@ -1908,6 +2002,11 @@ function buildProcessedCanvas(srcCanvas, filter, rotationDeg) {
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, w, h);
   ctx.save();
+  if (!state.esCedula && state.roundedCorners) {
+    const r = Math.min(w, h) * 0.042;
+    drawRoundedRectPath(ctx, 0, 0, w, h, r);
+    ctx.clip();
+  }
   ctx.translate(w / 2, h / 2);
   ctx.rotate((rot * Math.PI) / 180);
   ctx.drawImage(srcCanvas, -srcCanvas.width / 2, -srcCanvas.height / 2);
@@ -2472,10 +2571,26 @@ $('btnApplyCrop').addEventListener('click', () => {
     const thumb = warped.toDataURL('image/jpeg', 0.72);
     $('slotFront').classList.add('filled');
     $('slotFront').innerHTML = `<img src="${thumb}" alt="Frente"><span>Frente ✓</span>`;
+    closeCropEditor();
+    // Si ya existe el reverso (ej. "Repetir frente"), recomponer la hoja Carta de inmediato
+    if (state.cedulaBack) {
+      state.kind = 'imagen';
+      state.esCedula = true;
+      state.rotation = 0;
+      state.baseCanvas = composeCedula150(state.cedulaFront, state.cedulaBack);
+      $('multiThumbStrip').classList.add('hidden');
+      $('btnAdjustCrop').classList.add('hidden');
+      $('step2Title').textContent = 'Cédula al 150% lista';
+      $('step2Sub').textContent = 'Frente actualizado. Vista previa exacta en hoja Carta vertical.';
+      updateFilterChips();
+      setStep('step2');
+      renderPreview();
+      showToast('Frente actualizado');
+      return;
+    }
     $('cedulaHint').innerHTML = 'Paso 2 de 2: ahora toma la foto del <strong>reverso</strong> de la cédula.';
     $('btnCaptureFront').classList.add('hidden');
     $('btnCaptureBack').classList.remove('hidden');
-    closeCropEditor();
     setStep('stepCedula');
     return;
   }
@@ -2572,7 +2687,58 @@ $('btnUseThis').addEventListener('click', () => {
   setStep('step3');
 });
 
-$('btnBackTo1').addEventListener('click', () => setStep('step1'));
+$('btnBackTo1').addEventListener('click', () => {
+  if (state.esCedula) setStep('stepCedula');
+  else setStep('step1');
+});
+
+// ---------- Pantalla completa opcional ----------
+$('btnFullscreen').addEventListener('click', () => {
+  const docEl = document.documentElement;
+  const inFs = document.fullscreenElement || document.webkitFullscreenElement;
+  if (!inFs) {
+    const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+    if (req) req.call(docEl).catch(() => {});
+  } else {
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    if (exit) exit.call(document).catch(() => {});
+  }
+});
+document.addEventListener('fullscreenchange', () => {
+  $('btnFullscreen').textContent = document.fullscreenElement ? '⤢' : '⛶';
+});
+
+// ---------- Esquinas rectas / redondeadas para fotos/carnets ----------
+function updateRoundCornerBtn() {
+  const btn = $('btnToggleRoundCorners');
+  btn.textContent = state.roundedCorners ? 'Esquinas: Redondeadas' : 'Esquinas: Rectas';
+  btn.classList.toggle('active-tool', state.roundedCorners);
+}
+$('btnToggleRoundCorners').addEventListener('click', () => {
+  state.roundedCorners = !state.roundedCorners;
+  updateRoundCornerBtn();
+  renderPreview();
+});
+
+// ---------- Corregir cédula sin recargar (Repetir frente / reverso / Intercambiar caras) ----------
+$('btnRetakeFront').addEventListener('click', () => $('inputCedulaFront').click());
+$('btnRetakeBack').addEventListener('click', () => $('inputCedulaBack').click());
+$('btnSwapFaces').addEventListener('click', () => {
+  if (!state.cedulaFront || !state.cedulaBack) return;
+  const tmp = state.cedulaFront;
+  state.cedulaFront = state.cedulaBack;
+  state.cedulaBack = tmp;
+  const tmpRaw = state.cedulaFrontRaw;
+  state.cedulaFrontRaw = state.cedulaBackRaw;
+  state.cedulaBackRaw = tmpRaw;
+  const tmpC = state.cedulaFrontCorners;
+  state.cedulaFrontCorners = state.cedulaBackCorners;
+  state.cedulaBackCorners = tmpC;
+  state.rotation = 0;
+  state.baseCanvas = composeCedula150(state.cedulaFront, state.cedulaBack);
+  renderPreview();
+  showToast('Caras intercambiadas');
+});
 
 // ---------- Eventos Paso 3 ----------
 $('btnCopiesMinus').addEventListener('click', () => {
