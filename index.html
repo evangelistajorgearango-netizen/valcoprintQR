@@ -855,9 +855,6 @@
   }
   .cam-guide-frame {
     position: relative;
-    width: min(90vw, 480px);
-    max-height: 52dvh;
-    aspect-ratio: 85.6 / 54;
     border-radius: 16px;
     border: 2.5px solid #00E5FF;
     box-shadow: 0 0 0 9999px rgba(6, 12, 24, 0.64), 0 0 22px rgba(0, 229, 255, 0.28);
@@ -865,6 +862,35 @@
     align-items: center;
     justify-content: center;
     overflow: hidden;
+  }
+  .cam-side-label {
+    position: relative;
+    z-index: 2;
+    margin-bottom: 10px;
+    padding: 4px 16px;
+    border-radius: 999px;
+    background: rgba(0, 229, 255, 0.2);
+    border: 1.5px solid #00E5FF;
+    color: #FFFFFF;
+    font-size: 0.78rem;
+    font-weight: 900;
+    letter-spacing: 1.4px;
+  }
+  .focus-ring {
+    position: fixed;
+    width: 66px;
+    height: 66px;
+    border: 2px solid #D4A843;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 1205;
+    transform: translate(-50%, -50%) scale(1.1);
+    animation: focusPulse 0.65s ease forwards;
+  }
+  @keyframes focusPulse {
+    0% { opacity: 1; transform: translate(-50%, -50%) scale(1.25); }
+    60% { opacity: 0.9; transform: translate(-50%, -50%) scale(0.95); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(0.9); }
   }
   .cam-guide-frame svg {
     width: 100%;
@@ -1058,8 +1084,18 @@
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.2"/><line x1="13" y1="10" x2="18" y2="10"/><line x1="13" y1="14" x2="17" y2="14"/></svg>
         </div>
         <div>
-          <span class="choice-title">Cédula al 150%</span>
-          <span class="choice-desc">Frente y reverso centrados en una sola hoja tamaño Carta.</span>
+          <span class="choice-title">Cédula / TI al 150%</span>
+          <span class="choice-desc">Ampliada (128.4 × 81 mm por cara) en una hoja Carta.</span>
+        </div>
+      </button>
+
+      <button type="button" class="choice-btn" id="btnCedula100">
+        <div class="choice-icon">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="8.5" cy="12" r="1.8"/><line x1="12.5" y1="10.2" x2="17.5" y2="10.2"/><line x1="12.5" y1="13.8" x2="16.5" y2="13.8"/></svg>
+        </div>
+        <div>
+          <span class="choice-title">Cédula / TI tamaño real (100%)</span>
+          <span class="choice-desc">Tamaño real (85.6 × 54 mm por cara) en una hoja Carta.</span>
         </div>
       </button>
     </div>
@@ -1282,20 +1318,18 @@
 
 <div id="toast" class="toast hidden" role="status"></div>
 
-<!-- Visor de cámara en vivo integrado dentro de la página para Cédula -->
-<div id="cameraModal" class="cam-modal hidden" role="dialog" aria-modal="true" aria-label="Cámara para cédula">
+<!-- Visor de cámara en vivo integrado dentro de la página para Cédula / TI -->
+<div id="cameraModal" class="cam-modal hidden" role="dialog" aria-modal="true" aria-label="Cámara para cédula o tarjeta de identidad">
   <video id="camVideo" class="cam-video" autoplay playsinline muted></video>
   <div class="cam-mask-wrap">
-    <div id="camGuideFrame" class="cam-guide-frame">
-      <div id="camGuideSvgSlot" style="width:100%;height:100%;"></div>
-    </div>
-    <div id="camGuideCaption" class="cam-guide-caption">Ubica el frente de la cédula dentro del marco</div>
+    <div id="camSideLabel" class="cam-side-label">FRENTE</div>
+    <div id="camGuideFrame" class="cam-guide-frame"></div>
+    <div id="camGuideCaption" class="cam-guide-caption">Encuadra el documento completo dentro del recuadro</div>
   </div>
   <div class="cam-topbar">
     <button type="button" class="cam-icon-btn" id="btnCamClose" aria-label="Cerrar cámara">✕</button>
     <div class="cam-title" id="camTitle">Foto del Frente</div>
     <div class="cam-actions-top">
-      <button type="button" class="cam-pill-btn" id="btnCamToggleGuide">Guía</button>
       <button type="button" class="cam-pill-btn hidden" id="btnCamTorch" aria-label="Linterna">🔦</button>
     </div>
   </div>
@@ -2622,7 +2656,7 @@ function updatePriceUI() {
   const colorTxt = state.modoColor === 'color' ? 'Color' : 'B/N';
   const sizeTxt = state.tamano === 'oficio' ? 'Oficio' : 'Carta';
   const tipoTxt = state.esCedula
-    ? `Cédula ${getCedulaPercentLabel()}`
+    ? `Cédula / TI ${getCedulaPercentLabel()}`
     : (state.kind === 'pdf' ? `${state.paginas} pág. PDF` : '1 hoja');
   $('priceBreakdown').textContent = `${state.copias} × ${tipoTxt} · ${colorTxt} · ${sizeTxt}`;
 
@@ -2633,21 +2667,25 @@ function updatePriceUI() {
 // ---------- Eventos Paso 1 ----------
 $('btnCamera').addEventListener('click', () => $('inputCamera').click());
 $('btnGallery').addEventListener('click', () => $('inputGallery').click());
-$('btnCedula').addEventListener('click', () => {
+function startCedulaFlow(scaleVal) {
+  state.cedulaScale = scaleVal <= 1.05 ? 1.0 : 1.5;
   state.cedulaFront = null;
   state.cedulaBack = null;
   $('slotFront').classList.remove('filled');
   $('slotBack').classList.remove('filled');
   $('slotFront').innerHTML = '<span id="slotFrontLabel">1. Frente</span>';
   $('slotBack').innerHTML = '<span id="slotBackLabel">2. Reverso</span>';
-  $('cedulaHint').innerHTML = 'Paso 1 de 2: toma la foto del <strong>frente</strong> de la cédula sobre un fondo liso y con buena luz.';
+  $('cedulaHint').innerHTML = 'Paso 1 de 2: toma la foto del <strong>frente</strong> del documento (puedes girar el celular de costado para enfocar mejor).';
   $('btnCaptureFront').classList.remove('hidden');
   $('btnCaptureBack').classList.add('hidden');
   state.roundedCorners = false;
   updateCedulaScaleUI();
   updateGuideVisibility();
   setStep('stepCedula');
-});
+}
+
+$('btnCedula').addEventListener('click', () => startCedulaFlow(1.5));
+$('btnCedula100').addEventListener('click', () => startCedulaFlow(1.0));
 
 // ---------- Visor de cámara en vivo (getUserMedia) con marco guía 85.6:54 ----------
 let camStream = null;
@@ -2675,15 +2713,82 @@ function stopLiveCamera() {
   if (modal) modal.classList.add('hidden');
 }
 
+// Marco guía universal (sin silueta fija de foto) adaptable a portrait y landscape
+function updateCamGuideDimensions() {
+  const frame = $('camGuideFrame');
+  if (!frame) return;
+  const vw = window.innerWidth || 360;
+  const vh = window.innerHeight || 640;
+  const isLandscape = vw > vh;
+  const ratio = 85.6 / 54;
+
+  // Reservar espacio para barra superior, etiqueta FRENTE/REVERSO, instrucción y botón CAPTURAR
+  const maxW = isLandscape ? Math.min(vw * 0.72, 680) : Math.min(vw * 0.90, 480);
+  const maxH = isLandscape ? vh * 0.56 : vh * 0.50;
+
+  let fw = maxW;
+  let fh = fw / ratio;
+  if (fh > maxH) {
+    fh = maxH;
+    fw = fh * ratio;
+  }
+  frame.style.width = `${Math.round(fw)}px`;
+  frame.style.height = `${Math.round(fh)}px`;
+}
+
 function updateCamGuideOverlay() {
   const isBack = camTargetSide === 'back';
   $('camTitle').textContent = isBack ? 'Foto del Reverso' : 'Foto del Frente';
-  $('camGuideSvgSlot').innerHTML = state.showIdGuide ? buildIdGuideSvg(isBack ? 'back' : 'front') : '';
-  $('btnCamToggleGuide').textContent = state.showIdGuide ? 'Ocultar guía' : 'Mostrar guía';
+  $('camSideLabel').textContent = isBack ? 'REVERSO' : 'FRENTE';
   $('camGuideCaption').textContent = isBack
-    ? 'Gira la cédula como una página para que ambas caras queden derechas'
-    : 'Ubica el frente de la cédula dentro del marco';
+    ? 'Gíralo como una página para que ambas caras queden derechas'
+    : 'Encuadra el documento completo dentro del recuadro';
+  updateCamGuideDimensions();
 }
+
+window.addEventListener('resize', () => {
+  if (camStream) updateCamGuideDimensions();
+});
+window.addEventListener('orientationchange', () => {
+  if (camStream) setTimeout(updateCamGuideDimensions, 180);
+});
+
+async function tryApplyContinuousFocus(track) {
+  if (!track || typeof track.applyConstraints !== 'function') return;
+  try {
+    const caps = typeof track.getCapabilities === 'function' ? track.getCapabilities() : {};
+    const adv = {};
+    if (caps && Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
+      adv.focusMode = 'continuous';
+    }
+    if (caps && caps.zoom && typeof caps.zoom.min === 'number') {
+      adv.zoom = Math.max(caps.zoom.min, Math.min(caps.zoom.max, 1));
+    }
+    if (Object.keys(adv).length > 0) {
+      await track.applyConstraints({ advanced: [adv] });
+    }
+  } catch (_) {}
+}
+
+// Reenfocado puntual al tocar el video
+$('camVideo').addEventListener('click', async (ev) => {
+  if (!camStream) return;
+  const ring = document.createElement('div');
+  ring.className = 'focus-ring';
+  ring.style.left = ev.clientX + 'px';
+  ring.style.top = ev.clientY + 'px';
+  document.body.appendChild(ring);
+  setTimeout(() => ring.remove(), 700);
+
+  const track = camStream.getVideoTracks()[0];
+  if (!track || typeof track.applyConstraints !== 'function') return;
+  try {
+    await track.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] });
+    setTimeout(() => {
+      tryApplyContinuousFocus(track);
+    }, 350);
+  } catch (_) {}
+});
 
 async function openLiveCamera(side) {
   camTargetSide = side === 'back' ? 'back' : 'front';
@@ -2712,8 +2817,10 @@ async function openLiveCamera(side) {
     $('cameraModal').classList.remove('hidden');
     await video.play().catch(() => {});
 
-    // Mostrar botón de linterna solo si la cámara soporta torch
     const track = stream.getVideoTracks()[0];
+    await tryApplyContinuousFocus(track);
+
+    // Mostrar botón de linterna solo si la cámara soporta torch
     if (track && typeof track.getCapabilities === 'function') {
       const caps = track.getCapabilities();
       if (caps && caps.torch) {
@@ -2807,11 +2914,6 @@ async function processCedulaCapturedCanvas(side, raw) {
 $('btnCamClose').addEventListener('click', stopLiveCamera);
 $('btnCamCancel').addEventListener('click', stopLiveCamera);
 $('btnCamCapture').addEventListener('click', captureFromLiveCamera);
-$('btnCamToggleGuide').addEventListener('click', () => {
-  state.showIdGuide = !state.showIdGuide;
-  updateCamGuideOverlay();
-  updateGuideVisibility();
-});
 $('btnCamGallery').addEventListener('click', () => {
   stopLiveCamera();
   $('inputCedulaGallery').click();
@@ -3516,7 +3618,7 @@ $('btnSendPrint').addEventListener('click', async () => {
     const cedLabel = state.cedulaScale <= 1.05 ? '100' : '150';
     const displayName = isPdf
       ? state.pdfFile.name
-      : (state.esCedula ? `Cedula_${cedLabel}_${uid.slice(0, 6)}.jpg` : `Foto_${uid.slice(0, 6)}.jpg`);
+      : (state.esCedula ? `Cedula_TI_${cedLabel}_${uid.slice(0, 6)}.jpg` : `Foto_${uid.slice(0, 6)}.jpg`);
 
     // 1. Subir archivo a Supabase Storage
     const upRes = await fetch(`${base}/storage/v1/object/${CONFIG.BUCKET}/${storagePath}`, {
