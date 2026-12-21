@@ -1,0 +1,1799 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0B1526">
+<title>ValcoPrint QR — Imprime desde tu celular</title>
+<style>
+  :root {
+    --bg: #0B1526;
+    --bg-elevated: #111F38;
+    --bg-card: #152645;
+    --border: rgba(0, 229, 255, 0.22);
+    --border-soft: rgba(255, 255, 255, 0.08);
+    --cyan: #00E5FF;
+    --cyan-dim: rgba(0, 229, 255, 0.14);
+    --gold: #D4A843;
+    --gold-dim: rgba(212, 168, 67, 0.16);
+    --text: #F0F6FC;
+    --text-muted: #98ACC8;
+    --ok: #22E58B;
+    --warn: #FFB830;
+    --err: #FF5B6E;
+    --radius: 16px;
+    --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    background:
+      radial-gradient(circle at 12% -6%, rgba(0, 229, 255, 0.14), transparent 36%),
+      radial-gradient(circle at 92% 4%, rgba(212, 168, 67, 0.11), transparent 32%),
+      var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .app {
+    max-width: 520px;
+    margin: 0 auto;
+    padding: 16px 14px 32px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header.brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 4px 14px;
+  }
+  .logo-wrap {
+    width: 48px;
+    height: 48px;
+    flex: 0 0 48px;
+    filter: drop-shadow(0 0 10px rgba(0, 229, 255, 0.35));
+  }
+  .brand-text h1 {
+    margin: 0;
+    font-size: 1.18rem;
+    letter-spacing: 0.3px;
+    font-weight: 800;
+    background: linear-gradient(90deg, #FFFFFF 0%, #00E5FF 65%, #D4A843 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .shop-name {
+    margin: 2px 0 0;
+    font-size: 0.86rem;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+  }
+  .badge-demo {
+    background: var(--gold-dim);
+    color: var(--gold);
+    border: 1px solid rgba(212, 168, 67, 0.45);
+  }
+  .badge-live {
+    background: rgba(34, 229, 139, 0.14);
+    color: var(--ok);
+    border: 1px solid rgba(34, 229, 139, 0.4);
+  }
+  /* Indicador de 3 pasos */
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .step-pill {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 6px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border-soft);
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    transition: all 0.2s ease;
+  }
+  .step-pill .num {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-muted);
+  }
+  .step-pill.active {
+    background: var(--cyan-dim);
+    border-color: var(--cyan);
+    color: #fff;
+    box-shadow: 0 0 18px rgba(0, 229, 255, 0.18);
+  }
+  .step-pill.active .num {
+    background: var(--cyan);
+    color: #061221;
+  }
+  .step-pill.done {
+    border-color: rgba(212, 168, 67, 0.55);
+    color: var(--gold);
+  }
+  .step-pill.done .num {
+    background: var(--gold);
+    color: #0B1526;
+  }
+  .card {
+    background: linear-gradient(180deg, rgba(21, 38, 69, 0.94), rgba(14, 27, 49, 0.96));
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    box-shadow: var(--shadow);
+  }
+  .card h2 {
+    margin: 0 0 4px;
+    font-size: 1.08rem;
+    font-weight: 800;
+  }
+  .card p.sub {
+    margin: 0 0 14px;
+    color: var(--text-muted);
+    font-size: 0.88rem;
+    line-height: 1.4;
+  }
+  .hidden { display: none !important; }
+
+  /* Botones grandes de elección */
+  .choice-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .choice-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    text-align: left;
+    padding: 16px 14px;
+    border-radius: 15px;
+    border: 1px solid var(--border);
+    background: rgba(11, 21, 38, 0.72);
+    color: var(--text);
+    cursor: pointer;
+    transition: transform 0.12s ease, border-color 0.2s ease, background 0.2s ease;
+  }
+  .choice-btn:active { transform: scale(0.985); }
+  .choice-btn:hover { border-color: var(--cyan); background: rgba(0, 229, 255, 0.08); }
+  .choice-btn.gold { border-color: rgba(212, 168, 67, 0.45); }
+  .choice-btn.gold:hover { border-color: var(--gold); background: rgba(212, 168, 67, 0.09); }
+  .choice-icon {
+    width: 52px;
+    height: 52px;
+    flex: 0 0 52px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--cyan-dim);
+    color: var(--cyan);
+  }
+  .choice-btn.gold .choice-icon {
+    background: var(--gold-dim);
+    color: var(--gold);
+  }
+  .choice-title {
+    display: block;
+    font-size: 1.02rem;
+    font-weight: 800;
+    margin-bottom: 2px;
+  }
+  .choice-desc {
+    display: block;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    line-height: 1.3;
+  }
+
+  /* Asistente cédula */
+  .cedula-progress {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 12px 0;
+  }
+  .cedula-slot {
+    border: 1.5px dashed rgba(212, 168, 67, 0.5);
+    border-radius: 12px;
+    padding: 12px 10px;
+    text-align: center;
+    background: rgba(11, 21, 38, 0.65);
+    min-height: 108px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+  }
+  .cedula-slot.filled {
+    border-style: solid;
+    border-color: var(--ok);
+    color: var(--text);
+  }
+  .cedula-slot img {
+    max-width: 100%;
+    max-height: 68px;
+    border-radius: 6px;
+  }
+
+  /* Vista previa Canvas */
+  .preview-box {
+    position: relative;
+    background: #070E1A;
+    border: 1px solid var(--border-soft);
+    border-radius: 12px;
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 240px;
+    max-height: 52vh;
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+  .preview-box canvas {
+    max-width: 100%;
+    max-height: 48vh;
+    width: auto;
+    height: auto;
+    border-radius: 6px;
+    background: #fff;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+  }
+  .processing-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(11, 21, 38, 0.82);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--cyan);
+  }
+  .spinner {
+    width: 30px;
+    height: 30px;
+    border: 3px solid rgba(0, 229, 255, 0.25);
+    border-top-color: var(--cyan);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Filtros */
+  .filter-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .chip-btn {
+    padding: 10px 6px;
+    border-radius: 11px;
+    border: 1px solid var(--border-soft);
+    background: rgba(11, 21, 38, 0.72);
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .chip-btn.active {
+    border-color: var(--cyan);
+    background: var(--cyan-dim);
+    color: #fff;
+    box-shadow: 0 0 12px rgba(0, 229, 255, 0.2);
+  }
+  .tool-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .ghost-btn {
+    padding: 10px 12px;
+    border-radius: 11px;
+    border: 1px solid var(--border-soft);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text);
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .ghost-btn:active { transform: scale(0.98); }
+
+  /* PDF box */
+  .pdf-card {
+    background: rgba(11, 21, 38, 0.72);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    text-align: center;
+    margin-bottom: 12px;
+  }
+  .pdf-name {
+    font-weight: 800;
+    font-size: 0.96rem;
+    word-break: break-word;
+    margin: 8px 0 4px;
+  }
+  .pdf-size {
+    color: var(--text-muted);
+    font-size: 0.82rem;
+  }
+  label.field-label {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    margin: 10px 0 6px;
+  }
+  input[type="text"] {
+    width: 100%;
+    padding: 12px 13px;
+    border-radius: 11px;
+    border: 1px solid var(--border);
+    background: #0B1526;
+    color: var(--text);
+    font-size: 0.95rem;
+    outline: none;
+  }
+  input[type="text"]:focus {
+    border-color: var(--cyan);
+    box-shadow: 0 0 0 3px rgba(0, 229, 255, 0.14);
+  }
+
+  /* Botones principales */
+  .primary-btn {
+    width: 100%;
+    padding: 14px 16px;
+    border: none;
+    border-radius: 13px;
+    background: linear-gradient(135deg, #00E5FF 0%, #00B8D9 100%);
+    color: #061221;
+    font-size: 1rem;
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(0, 229, 255, 0.28);
+    transition: transform 0.12s ease, opacity 0.15s ease;
+  }
+  .primary-btn:active { transform: scale(0.985); }
+  .primary-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .gold-btn {
+    background: linear-gradient(135deg, #E5BC5E 0%, #D4A843 100%);
+    color: #0B1526;
+    box-shadow: 0 6px 20px rgba(212, 168, 67, 0.28);
+  }
+  .btn-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  /* Paso 3 opciones */
+  .option-block {
+    margin-bottom: 14px;
+  }
+  .option-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .option-title {
+    font-size: 0.92rem;
+    font-weight: 700;
+  }
+  .stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #0B1526;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 4px;
+  }
+  .stepper button {
+    width: 38px;
+    height: 36px;
+    border: none;
+    border-radius: 9px;
+    background: rgba(0, 229, 255, 0.14);
+    color: var(--cyan);
+    font-size: 1.25rem;
+    font-weight: 900;
+    cursor: pointer;
+  }
+  .stepper span {
+    min-width: 30px;
+    text-align: center;
+    font-size: 1.05rem;
+    font-weight: 800;
+  }
+  .seg-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 6px;
+  }
+  .seg-btn {
+    padding: 12px 10px;
+    border-radius: 11px;
+    border: 1px solid var(--border-soft);
+    background: #0B1526;
+    color: var(--text-muted);
+    font-size: 0.92rem;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .seg-btn.active {
+    border-color: var(--cyan);
+    background: var(--cyan-dim);
+    color: #fff;
+  }
+  .total-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px;
+    border-radius: 13px;
+    background: linear-gradient(135deg, rgba(212, 168, 67, 0.14), rgba(0, 229, 255, 0.08));
+    border: 1px solid rgba(212, 168, 67, 0.45);
+    margin: 14px 0;
+  }
+  .total-bar .lbl {
+    font-size: 0.9rem;
+    color: var(--text-muted);
+    font-weight: 700;
+  }
+  .total-bar .price {
+    font-size: 1.45rem;
+    font-weight: 900;
+    color: var(--gold);
+  }
+  .meta-line {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin-top: 6px;
+    text-align: center;
+  }
+
+  /* Estado en vivo */
+  .status-box {
+    text-align: center;
+    padding: 12px 6px;
+  }
+  .status-icon {
+    width: 72px;
+    height: 72px;
+    margin: 0 auto 12px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2rem;
+    background: var(--cyan-dim);
+    border: 2px solid var(--cyan);
+    color: var(--cyan);
+  }
+  .status-icon.ok {
+    background: rgba(34, 229, 139, 0.14);
+    border-color: var(--ok);
+    color: var(--ok);
+  }
+  .status-icon.err {
+    background: rgba(255, 91, 110, 0.14);
+    border-color: var(--err);
+    color: var(--err);
+  }
+  .turno-tag {
+    display: inline-block;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: var(--gold-dim);
+    border: 1px solid rgba(212, 168, 67, 0.55);
+    color: var(--gold);
+    font-weight: 900;
+    font-size: 0.95rem;
+    margin-bottom: 10px;
+  }
+  .timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    text-align: left;
+    margin: 16px 0;
+  }
+  .tl-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 11px;
+    background: rgba(11, 21, 38, 0.65);
+    border: 1px solid var(--border-soft);
+    color: var(--text-muted);
+    font-size: 0.88rem;
+    font-weight: 700;
+  }
+  .tl-item.active {
+    border-color: var(--cyan);
+    color: #fff;
+    background: var(--cyan-dim);
+  }
+  .tl-item.done {
+    border-color: rgba(34, 229, 139, 0.5);
+    color: var(--ok);
+  }
+  .dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: currentColor;
+    flex: 0 0 12px;
+  }
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    max-width: 92vw;
+    padding: 11px 16px;
+    border-radius: 12px;
+    background: #1B2E52;
+    border: 1px solid var(--cyan);
+    color: #fff;
+    font-size: 0.86rem;
+    font-weight: 700;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    z-index: 999;
+    text-align: center;
+  }
+  .toast.error { border-color: var(--err); color: #FFD0D6; }
+  footer.privacy {
+    margin-top: auto;
+    padding-top: 18px;
+    text-align: center;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .thumb-strip {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+    justify-content: center;
+  }
+  .thumb-strip img {
+    width: 48px;
+    height: 48px;
+    object-fit: cover;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="brand">
+    <div class="logo-wrap" aria-hidden="true">
+      <!-- Monograma vectorial SVG original VP entrelazado con sutil patrón QR -->
+      <svg viewBox="0 0 128 128" width="48" height="48" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="vpCyan" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#6BF3FF"/>
+            <stop offset="100%" stop-color="#00B8D9"/>
+          </linearGradient>
+          <linearGradient id="vpGold" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#F2D07B"/>
+            <stop offset="100%" stop-color="#C6952E"/>
+          </linearGradient>
+        </defs>
+        <rect x="4" y="4" width="120" height="120" rx="26" fill="#0B1526" stroke="url(#vpCyan)" stroke-width="3.5"/>
+        <!-- Sutil patrón QR en esquinas -->
+        <g fill="#00E5FF" opacity="0.22">
+          <rect x="16" y="16" width="16" height="16" rx="3"/>
+          <rect x="20" y="20" width="8" height="8" rx="1.5" fill="#0B1526"/>
+          <rect x="96" y="96" width="16" height="16" rx="3"/>
+          <rect x="100" y="100" width="8" height="8" rx="1.5" fill="#0B1526"/>
+          <rect x="98" y="18" width="6" height="6" rx="1"/>
+          <rect x="106" y="26" width="6" height="6" rx="1"/>
+          <rect x="18" y="100" width="6" height="6" rx="1"/>
+          <rect x="26" y="92" width="6" height="6" rx="1"/>
+        </g>
+        <!-- V en cian neón -->
+        <path d="M24 34 L42 34 L58 84 L74 34 L90 34 L65 100 L50 100 Z" fill="url(#vpCyan)"/>
+        <!-- P entrelazada en dorado metálico -->
+        <path d="M62 30 L91 30 C105 30 112 39 112 52 C112 65 104 74 90 74 L75 74 L75 100 L60 100 L60 71 L62 60 L88 60 C94 60 97 56.8 97 52 C97 47.2 94 44 88 44 L62 44 Z" fill="url(#vpGold)" opacity="0.96"/>
+        <!-- Detalle de cruce -->
+        <path d="M48 68 L58 84 L63 68" fill="none" stroke="#0B1526" stroke-width="2.5" opacity="0.45"/>
+      </svg>
+    </div>
+    <div class="brand-text">
+      <h1>ValcoPrint QR</h1>
+      <div class="shop-name">
+        <span id="shopName">Cargando tienda...</span>
+        <span id="connBadge" class="badge badge-demo hidden">Modo prueba</span>
+      </div>
+    </div>
+  </header>
+
+  <nav class="steps" aria-label="Pasos">
+    <div id="pill1" class="step-pill active"><span class="num">1</span> Elige</div>
+    <div id="pill2" class="step-pill"><span class="num">2</span> Arregla</div>
+    <div id="pill3" class="step-pill"><span class="num">3</span> Envía</div>
+  </nav>
+
+  <!-- Inputs ocultos -->
+  <input id="inputCamera" type="file" accept="image/*" capture="environment" class="hidden">
+  <input id="inputGallery" type="file" accept="image/*,application/pdf,.pdf" multiple class="hidden">
+  <input id="inputCedulaFront" type="file" accept="image/*" capture="environment" class="hidden">
+  <input id="inputCedulaBack" type="file" accept="image/*" capture="environment" class="hidden">
+
+  <!-- PASO 1: ELIGE -->
+  <section id="step1" class="card">
+    <h2>¿Qué deseas imprimir?</h2>
+    <p class="sub">Rápido, directo desde tu celular con datos móviles. No necesitas instalar nada.</p>
+    <div class="choice-grid">
+      <button type="button" class="choice-btn" id="btnCamera">
+        <div class="choice-icon">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        </div>
+        <div>
+          <span class="choice-title">Tomar Foto</span>
+          <span class="choice-desc">Abre la cámara para fotografiar una hoja o documento.</span>
+        </div>
+      </button>
+
+      <button type="button" class="choice-btn" id="btnGallery">
+        <div class="choice-icon">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        </div>
+        <div>
+          <span class="choice-title">Galería o PDF</span>
+          <span class="choice-desc">Elige un archivo PDF o hasta 4 fotos para una sola hoja.</span>
+        </div>
+      </button>
+
+      <button type="button" class="choice-btn gold" id="btnCedula">
+        <div class="choice-icon">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.2"/><line x1="13" y1="10" x2="18" y2="10"/><line x1="13" y1="14" x2="17" y2="14"/></svg>
+        </div>
+        <div>
+          <span class="choice-title">Cédula al 150%</span>
+          <span class="choice-desc">Frente y reverso centrados en una sola hoja tamaño Carta.</span>
+        </div>
+      </button>
+    </div>
+  </section>
+
+  <!-- ASISTENTE CÉDULA AL 150% -->
+  <section id="stepCedula" class="card hidden">
+    <h2>Cédula al 150%</h2>
+    <p class="sub" id="cedulaHint">Paso 1 de 2: toma la foto del <strong>frente</strong> de la cédula sobre un fondo liso y con buena luz.</p>
+    <div class="cedula-progress">
+      <div class="cedula-slot" id="slotFront">
+        <span id="slotFrontLabel">1. Frente</span>
+      </div>
+      <div class="cedula-slot" id="slotBack">
+        <span id="slotBackLabel">2. Reverso</span>
+      </div>
+    </div>
+    <div class="btn-stack">
+      <button type="button" class="primary-btn gold-btn" id="btnCaptureFront">Foto del frente</button>
+      <button type="button" class="primary-btn gold-btn hidden" id="btnCaptureBack">Foto del reverso</button>
+      <button type="button" class="ghost-btn" id="btnCedulaBackStep1">Volver</button>
+    </div>
+  </section>
+
+  <!-- PASO 2: ARREGLO AUTOMÁTICO -->
+  <section id="step2" class="card hidden">
+    <h2 id="step2Title">Arreglo automático</h2>
+    <p class="sub" id="step2Sub">Elige cómo quieres que se vea tu hoja. Todo se procesa en tu celular.</p>
+
+    <div id="imageEditorArea">
+      <div id="multiThumbStrip" class="thumb-strip hidden"></div>
+      <div class="preview-box">
+        <canvas id="previewCanvas"></canvas>
+        <div id="procOverlay" class="processing-overlay hidden">
+          <div class="spinner"></div>
+          <span>Mejorando imagen...</span>
+        </div>
+      </div>
+
+      <div class="filter-row" role="group" aria-label="Filtro de mejora">
+        <button type="button" class="chip-btn" data-filter="original">Tal cual</button>
+        <button type="button" class="chip-btn active" data-filter="color">Color limpio</button>
+        <button type="button" class="chip-btn" data-filter="bn">Fotocopia B/N</button>
+      </div>
+
+      <div class="tool-row">
+        <button type="button" class="ghost-btn" id="btnRotate">↻ Rotar 90°</button>
+        <button type="button" class="ghost-btn" id="btnReset">↺ Reiniciar</button>
+      </div>
+    </div>
+
+    <div id="pdfEditorArea" class="hidden">
+      <div class="pdf-card">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#00E5FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><text x="7.5" y="17" font-size="5.5" fill="#D4A843" stroke="none" font-weight="bold">PDF</text></svg>
+        <div class="pdf-name" id="pdfFileName">documento.pdf</div>
+        <div class="pdf-size" id="pdfFileSize">0 KB</div>
+      </div>
+      <label class="field-label" for="pdfRangeInput">Rango de páginas (opcional, ej. 1-3 o dejar vacío para Todas)</label>
+      <input type="text" id="pdfRangeInput" placeholder="Todas" autocomplete="off">
+      <div class="meta-line" id="pdfPagesEstimate">Si dejas «Todas», el precio se calcula por 1 página base (se ajusta en caja si tiene más).</div>
+    </div>
+
+    <div class="btn-stack">
+      <button type="button" class="primary-btn" id="btnUseThis">Usar este</button>
+      <button type="button" class="ghost-btn" id="btnBackTo1">Cambiar archivo</button>
+    </div>
+  </section>
+
+  <!-- PASO 3: ENVÍA A IMPRIMIR -->
+  <section id="step3" class="card hidden">
+    <h2>Envía a imprimir</h2>
+    <p class="sub">Confirma copias, color y tamaño antes de enviar.</p>
+
+    <div class="option-block option-row">
+      <span class="option-title">Copias</span>
+      <div class="stepper">
+        <button type="button" id="btnCopiesMinus" aria-label="Menos copias">−</button>
+        <span id="copiesValue">1</span>
+        <button type="button" id="btnCopiesPlus" aria-label="Más copias">+</button>
+      </div>
+    </div>
+
+    <div class="option-block">
+      <span class="option-title">Color</span>
+      <div class="seg-2">
+        <button type="button" class="seg-btn active" data-color="bn">B/N</button>
+        <button type="button" class="seg-btn" data-color="color">Color</button>
+      </div>
+    </div>
+
+    <div class="option-block">
+      <span class="option-title">Tamaño</span>
+      <div class="seg-2">
+        <button type="button" class="seg-btn active" data-size="carta">Carta</button>
+        <button type="button" class="seg-btn" data-size="oficio">Oficio</button>
+      </div>
+    </div>
+
+    <div class="total-bar">
+      <div>
+        <div class="lbl">Total estimado</div>
+        <div style="font-size:0.74rem;color:var(--text-muted);" id="priceBreakdown">1 hoja · B/N · Carta</div>
+      </div>
+      <div class="price" id="totalPrice">$ 500</div>
+    </div>
+
+    <div class="btn-stack">
+      <button type="button" class="primary-btn" id="btnSendPrint">Enviar a imprimir</button>
+      <button type="button" class="ghost-btn" id="btnBackTo2">Volver</button>
+    </div>
+  </section>
+
+  <!-- ESTADO EN VIVO -->
+  <section id="stepStatus" class="card hidden">
+    <div class="status-box">
+      <div id="statusIcon" class="status-icon">✓</div>
+      <div id="turnoTag" class="turno-tag hidden">Turno #—</div>
+      <h2 id="statusHeading">Enviado ✓</h2>
+      <p class="sub" id="statusMessage">Tu archivo ya está en la cola de la papelería.</p>
+
+      <div class="timeline">
+        <div class="tl-item done" id="tlSent"><span class="dot"></span> Enviado ✓</div>
+        <div class="tl-item" id="tlPrinting"><span class="dot"></span> Imprimiendo...</div>
+        <div class="tl-item" id="tlDone"><span class="dot"></span> ¡Listo! Recoge tu hoja</div>
+      </div>
+
+      <div class="btn-stack">
+        <button type="button" class="primary-btn" id="btnNewPrint">Imprimir otro archivo</button>
+      </div>
+    </div>
+  </section>
+
+  <footer class="privacy">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#00E5FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+    <span>Se borra al imprimir · 100% privado</span>
+  </footer>
+</div>
+
+<div id="toast" class="toast hidden" role="status"></div>
+
+<script>
+// ============================================================================
+// CONFIGURACIÓN DE SUPABASE (Pega aquí tus datos reales de Supabase)
+// ============================================================================
+const CONFIG = {
+  SUPABASE_URL: 'https://tumrnixfqwoqrlfxgccc.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_650XvpQZox93JUr2uE27hw_LP4oeOoC',
+  TIENDA_DEFAULT_SLUG: 'papeleria-el-sol',
+  BUCKET: 'valcoprint-archivos',
+  MAX_UPLOAD_DIM: 2000,
+  JPEG_QUALITY: 0.85,
+  MAX_FILE_BYTES: 15 * 1024 * 1024
+};
+
+// Tarifas por defecto (se reemplazan en vivo con los datos de Supabase)
+const DEFAULT_SHOP = {
+  slug: CONFIG.TIENDA_DEFAULT_SLUG,
+  nombre: 'Papelería El Sol',
+  tarifa_bn_carta: 500,
+  tarifa_color_carta: 1000,
+  tarifa_bn_oficio: 700,
+  tarifa_color_oficio: 1500,
+  tarifa_cedula: 1000
+};
+
+const state = {
+  demoMode: false,
+  tienda: { ...DEFAULT_SHOP },
+  kind: 'imagen', // 'imagen' | 'pdf'
+  esCedula: false,
+  rawSources: [], // HTMLImageElement[] para 1..4 fotos
+  cedulaFront: null,
+  cedulaBack: null,
+  baseCanvas: null, // canvas fuente ya compuesto (foto, collage o cédula 150%)
+  filter: 'color', // 'original' | 'color' | 'bn'
+  rotation: 0, // 0, 90, 180, 270
+  finalBlob: null,
+  pdfFile: null,
+  rangoPaginas: '',
+  paginas: 1,
+  copias: 1,
+  modoColor: 'bn',
+  tamano: 'carta',
+  pollTimer: null,
+  activeJobId: null
+};
+
+const $ = (id) => document.getElementById(id);
+
+function isConfigured() {
+  return (
+    CONFIG.SUPABASE_URL &&
+    CONFIG.SUPABASE_ANON_KEY &&
+    !CONFIG.SUPABASE_URL.includes('TU_SUPABASE_URL') &&
+    !CONFIG.SUPABASE_ANON_KEY.includes('TU_SUPABASE_ANON_KEY') &&
+    CONFIG.SUPABASE_URL.startsWith('http')
+  );
+}
+
+function getTiendaSlug() {
+  const params = new URLSearchParams(window.location.search);
+  const raw = (params.get('tienda') || '').trim().toLowerCase();
+  const clean = raw.replace(/[^a-z0-9-_]/g, '');
+  return clean || CONFIG.TIENDA_DEFAULT_SLUG;
+}
+
+function showToast(msg, isError) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = isError ? 'toast error' : 'toast';
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => t.classList.add('hidden'), 3200);
+}
+
+function formatMoney(val) {
+  const n = Math.round(Number(val) || 0);
+  return '$ ' + n.toLocaleString('es-CO');
+}
+
+function setStep(activeId) {
+  ['step1', 'stepCedula', 'step2', 'step3', 'stepStatus'].forEach((id) => {
+    $(id).classList.toggle('hidden', id !== activeId);
+  });
+  const map = { step1: 1, stepCedula: 1, step2: 2, step3: 3, stepStatus: 3 };
+  const n = map[activeId] || 1;
+  [1, 2, 3].forEach((i) => {
+    const el = $('pill' + i);
+    el.classList.toggle('active', i === n);
+    el.classList.toggle('done', i < n);
+  });
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ---------- Carga de tienda desde Supabase REST ----------
+async function loadTienda() {
+  const slug = getTiendaSlug();
+  state.tienda.slug = slug;
+
+  if (!isConfigured()) {
+    state.demoMode = true;
+    state.tienda = { ...DEFAULT_SHOP, slug, nombre: slug.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) };
+    $('shopName').textContent = state.tienda.nombre;
+    $('connBadge').textContent = 'Modo prueba';
+    $('connBadge').className = 'badge badge-demo';
+    return;
+  }
+
+  try {
+    const base = CONFIG.SUPABASE_URL.replace(/\/+$/, '');
+    const url = `${base}/rest/v1/tiendas?slug=eq.${encodeURIComponent(slug)}&activa=eq.true&select=*`;
+    const res = await fetch(url, {
+      headers: {
+        apikey: CONFIG.SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${CONFIG.SUPABASE_ANON_KEY}`
+      }
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    if (Array.isArray(data) && data.length > 0) {
+      state.tienda = data[0];
+      state.demoMode = false;
+      $('shopName').textContent = state.tienda.nombre;
+      $('connBadge').textContent = 'En línea';
+      $('connBadge').className = 'badge badge-live';
+    } else {
+      state.demoMode = true;
+      $('shopName').textContent = slug + ' (no encontrada)';
+      $('connBadge').textContent = 'Modo prueba';
+      $('connBadge').className = 'badge badge-demo';
+      showToast('Tienda no registrada en Supabase. Usando tarifas de prueba.', true);
+    }
+  } catch (err) {
+    state.demoMode = true;
+    $('shopName').textContent = state.tienda.nombre;
+    $('connBadge').textContent = 'Sin conexión';
+    $('connBadge').className = 'badge badge-demo';
+    showToast('No se pudo conectar con Supabase. Modo prueba activo.', true);
+  }
+}
+
+// ---------- Utilidades de imagen ----------
+function fileToImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('No se pudo leer la imagen.'));
+    };
+    img.src = url;
+  });
+}
+
+function createCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w));
+  c.height = Math.max(1, Math.round(h));
+  return c;
+}
+
+function scaleDimensions(w, h, maxDim) {
+  if (w <= maxDim && h <= maxDim) return { w, h };
+  const ratio = Math.min(maxDim / w, maxDim / h);
+  return { w: Math.round(w * ratio), h: Math.round(h * ratio) };
+}
+
+// Compone 1 foto directa o 2..4 fotos en una hoja Carta
+function composeImagesToBase(images) {
+  if (images.length === 1) {
+    const img = images[0];
+    const d = scaleDimensions(img.naturalWidth || img.width, img.naturalHeight || img.height, CONFIG.MAX_UPLOAD_DIM);
+    const c = createCanvas(d.w, d.h);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return c;
+  }
+
+  // Hoja Carta vertical (proporción 8.5 x 11)
+  const W = 1540;
+  const H = 1994;
+  const pad = 44;
+  const gap = 30;
+  const c = createCanvas(W, H);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, W, H);
+
+  const count = Math.min(images.length, 4);
+  let slots = [];
+  if (count === 2) {
+    const sw = W - pad * 2;
+    const sh = (H - pad * 2 - gap) / 2;
+    slots = [
+      { x: pad, y: pad, w: sw, h: sh },
+      { x: pad, y: pad + sh + gap, w: sw, h: sh }
+    ];
+  } else {
+    const sw = (W - pad * 2 - gap) / 2;
+    const sh = (H - pad * 2 - gap) / 2;
+    slots = [
+      { x: pad, y: pad, w: sw, h: sh },
+      { x: pad + sw + gap, y: pad, w: sw, h: sh },
+      { x: pad, y: pad + sh + gap, w: sw, h: sh },
+      { x: pad + sw + gap, y: pad + sh + gap, w: sw, h: sh }
+    ];
+  }
+
+  for (let i = 0; i < count; i++) {
+    const img = images[i];
+    const s = slots[i];
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
+    const scale = Math.min(s.w / iw, s.h / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    const dx = s.x + (s.w - dw) / 2;
+    const dy = s.y + (s.h - dh) / 2;
+    ctx.drawImage(img, dx, dy, dw, dh);
+  }
+  return c;
+}
+
+// Compone frente y reverso de cédula al 150% en una hoja Carta (215.9 x 279.4 mm)
+// Tarjeta ID estándar: 85.6 x 53.98 mm -> al 150% = 128.4 x 80.97 mm
+function composeCedula150(frontImg, backImg) {
+  const DPI = 180; // ~1530 x 1980 px (alta nitidez y peso liviano)
+  const mmToPx = (mm) => (mm / 25.4) * DPI;
+  const pageW = Math.round(mmToPx(215.9));
+  const pageH = Math.round(mmToPx(279.4));
+  const cardW = Math.round(mmToPx(85.6 * 1.5));
+  const cardH = Math.round(mmToPx(53.98 * 1.5));
+  const gapY = Math.round(mmToPx(24));
+
+  const c = createCanvas(pageW, pageH);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, pageW, pageH);
+
+  const startX = Math.round((pageW - cardW) / 2);
+  const totalH = cardH * 2 + gapY;
+  const startY = Math.round((pageH - totalH) / 2);
+
+  function drawCard(img, x, y) {
+    // Si la foto está vertical, la rotamos para que encaje horizontal como documento
+    let src = img;
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
+    let cw = iw, ch = ih;
+    if (ih > iw) {
+      const tmp = createCanvas(ih, iw);
+      const tctx = tmp.getContext('2d');
+      tctx.translate(ih / 2, iw / 2);
+      tctx.rotate(-Math.PI / 2);
+      tctx.drawImage(img, -iw / 2, -ih / 2);
+      src = tmp;
+      cw = ih;
+      ch = iw;
+    }
+    const scale = Math.min(cardW / cw, cardH / ch);
+    const dw = cw * scale;
+    const dh = ch * scale;
+    const dx = x + (cardW - dw) / 2;
+    const dy = y + (cardH - dh) / 2;
+    ctx.drawImage(src, dx, dy, dw, dh);
+    ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(dx, dy, dw, dh);
+  }
+
+  drawCard(frontImg, startX, startY);
+  drawCard(backImg, startX, startY + cardH + gapY);
+  return c;
+}
+
+// ---------- Arreglo automático real con HTML5 Canvas ----------
+// Normalización de iluminación (estimación de fondo local), eliminación de sombras/gris,
+// nitidez leve y umbral adaptativo para Fotocopia B/N.
+function buildProcessedCanvas(srcCanvas, filter, rotationDeg) {
+  // Primero aplicar rotación
+  const rot = ((rotationDeg % 360) + 360) % 360;
+  const swap = rot === 90 || rot === 270;
+  const w = swap ? srcCanvas.height : srcCanvas.width;
+  const h = swap ? srcCanvas.width : srcCanvas.height;
+
+  const out = createCanvas(w, h);
+  const ctx = out.getContext('2d');
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, w, h);
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate((rot * Math.PI) / 180);
+  ctx.drawImage(srcCanvas, -srcCanvas.width / 2, -srcCanvas.height / 2);
+  ctx.restore();
+
+  if (filter === 'original') return out;
+
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+
+  // 1) Estimar mapa de iluminación en baja resolución para quitar sombras y fondo gris
+  const gridScale = Math.max(12, Math.round(Math.max(w, h) / 48));
+  const gw = Math.max(1, Math.ceil(w / gridScale));
+  const gh = Math.max(1, Math.ceil(h / gridScale));
+  const lumGrid = new Float32Array(gw * gh);
+
+  for (let gy = 0; gy < gh; gy++) {
+    for (let gx = 0; gx < gw; gx++) {
+      const x0 = gx * gridScale;
+      const y0 = gy * gridScale;
+      const x1 = Math.min(w, x0 + gridScale);
+      const y1 = Math.min(h, y0 + gridScale);
+      // Tomar percentil alto (cercano al blanco del papel) por bloque
+      let maxL = 60;
+      const step = Math.max(1, Math.floor((x1 - x0) / 6));
+      for (let y = y0; y < y1; y += step) {
+        for (let x = x0; x < x1; x += step) {
+          const i = (y * w + x) * 4;
+          const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          if (lum > maxL) maxL = lum;
+        }
+      }
+      lumGrid[gy * gw + gx] = maxL;
+    }
+  }
+
+  // Suavizar la grilla de iluminación (3x3) para evitar bordes en bloques
+  const bgGrid = new Float32Array(gw * gh);
+  for (let gy = 0; gy < gh; gy++) {
+    for (let gx = 0; gx < gw; gx++) {
+      let sum = 0, cnt = 0;
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          const nx = gx + ox, ny = gy + oy;
+          if (nx >= 0 && nx < gw && ny >= 0 && ny < gh) {
+            sum += lumGrid[ny * gw + nx];
+            cnt++;
+          }
+        }
+      }
+      bgGrid[gy * gw + gx] = Math.max(85, sum / cnt);
+    }
+  }
+
+  function sampleBg(x, y) {
+    const fx = Math.min(gw - 1, x / gridScale);
+    const fy = Math.min(gh - 1, y / gridScale);
+    const x0 = Math.floor(fx), y0 = Math.floor(fy);
+    const x1 = Math.min(gw - 1, x0 + 1), y1 = Math.min(gh - 1, y0 + 1);
+    const tx = fx - x0, ty = fy - y0;
+    const v00 = bgGrid[y0 * gw + x0];
+    const v10 = bgGrid[y0 * gw + x1];
+    const v01 = bgGrid[y1 * gw + x0];
+    const v11 = bgGrid[y1 * gw + x1];
+    const top = v00 + (v10 - v00) * tx;
+    const bot = v01 + (v11 - v01) * tx;
+    return top + (bot - top) * ty;
+  }
+
+  if (filter === 'color') {
+    // Color limpio: normaliza papel a blanco puro conservando sellos, firmas y colores
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        const bg = sampleBg(x, y);
+        const norm = 248 / bg;
+        let r = d[i] * norm;
+        let g = d[i + 1] * norm;
+        let b = d[i + 2] * norm;
+
+        // Realce suave de contraste y blanqueamiento de fondo grisáceo
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        const sat = Math.max(r, g, b) - Math.min(r, g, b);
+        if (lum > 205 && sat < 26) {
+          r = 255; g = 255; b = 255;
+        } else {
+          r = (r - 128) * 1.16 + 128;
+          g = (g - 128) * 1.16 + 128;
+          b = (b - 128) * 1.16 + 128;
+        }
+        d[i] = r < 0 ? 0 : r > 255 ? 255 : r;
+        d[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+        d[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+    return out;
+  }
+
+  // filter === 'bn' (Fotocopia B/N tipo escáner real con umbral adaptativo)
+  const gray = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const bg = sampleBg(x, y);
+      const lum = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) * (250 / bg);
+      gray[y * w + x] = lum < 0 ? 0 : lum > 255 ? 255 : lum;
+    }
+  }
+
+  // Imagen integral para media local rápida (ventana adaptativa)
+  const iw1 = w + 1;
+  const integral = new Uint32Array(iw1 * (h + 1));
+  for (let y = 1; y <= h; y++) {
+    let rowSum = 0;
+    for (let x = 1; x <= w; x++) {
+      rowSum += gray[(y - 1) * w + (x - 1)];
+      integral[y * iw1 + x] = integral[(y - 1) * iw1 + x] + rowSum;
+    }
+  }
+  const radius = Math.max(10, Math.round(Math.min(w, h) / 48));
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - radius);
+    const y1 = Math.min(h - 1, y + radius);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - radius);
+      const x1 = Math.min(w - 1, x + radius);
+      const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+      const sum =
+        integral[(y1 + 1) * iw1 + (x1 + 1)] -
+        integral[y0 * iw1 + (x1 + 1)] -
+        integral[(y1 + 1) * iw1 + x0] +
+        integral[y0 * iw1 + x0];
+      const localMean = sum / area;
+      const px = gray[y * w + x];
+
+      // Curva tipo fotocopiadora nítida: blanco puro y texto negro definido
+      let v;
+      if (px > localMean - 10 && px > 180) {
+        v = 255;
+      } else if (px < localMean - 22 || px < 110) {
+        v = 12;
+      } else {
+        // Transición suave para evitar letras serruchadas
+        const t = (px - (localMean - 22)) / 32;
+        v = Math.max(0, Math.min(255, Math.round(t * 255)));
+      }
+      const i = (y * w + x) * 4;
+      d[i] = v;
+      d[i + 1] = v;
+      d[i + 2] = v;
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+  return out;
+}
+
+function renderPreview() {
+  if (!state.baseCanvas) return;
+  $('procOverlay').classList.remove('hidden');
+  setTimeout(() => {
+    try {
+      const processed = buildProcessedCanvas(state.baseCanvas, state.filter, state.rotation);
+      const pv = $('previewCanvas');
+      pv.width = processed.width;
+      pv.height = processed.height;
+      pv.getContext('2d').drawImage(processed, 0, 0);
+      // Guardar versión comprimida lista para subir por 4G
+      pv.toBlob((blob) => {
+        state.finalBlob = blob;
+        $('procOverlay').classList.add('hidden');
+      }, 'image/jpeg', CONFIG.JPEG_QUALITY);
+    } catch (e) {
+      $('procOverlay').classList.add('hidden');
+      showToast('Error al procesar la imagen.', true);
+    }
+  }, 25);
+}
+
+function updateFilterChips() {
+  document.querySelectorAll('.chip-btn[data-filter]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.filter === state.filter);
+  });
+}
+
+// ---------- Cálculo de rango de páginas PDF y precios ----------
+function parsePageRangeCount(rangeStr) {
+  const s = (rangeStr || '').trim();
+  if (!s || s.toLowerCase() === 'todas') return 1;
+  let total = 0;
+  const parts = s.split(',');
+  for (const part of parts) {
+    const p = part.trim();
+    if (!p) continue;
+    const m = p.match(/^(\d+)\s*-\s*(\d+)$/);
+    if (m) {
+      const a = parseInt(m[1], 10);
+      const b = parseInt(m[2], 10);
+      if (a > 0 && b >= a) total += (b - a + 1);
+    } else if (/^\d+$/.test(p)) {
+      total += 1;
+    }
+  }
+  return Math.max(1, Math.min(500, total || 1));
+}
+
+function calculatePrice() {
+  const t = state.tienda;
+  let unit;
+  if (state.esCedula) {
+    unit = Number(t.tarifa_cedula) || 1000;
+  } else if (state.modoColor === 'color') {
+    unit = state.tamano === 'oficio' ? Number(t.tarifa_color_oficio) : Number(t.tarifa_color_carta);
+  } else {
+    unit = state.tamano === 'oficio' ? Number(t.tarifa_bn_oficio) : Number(t.tarifa_bn_carta);
+  }
+  const pages = state.kind === 'pdf' ? parsePageRangeCount(state.rangoPaginas) : 1;
+  state.paginas = pages;
+  return unit * pages * state.copias;
+}
+
+function updatePriceUI() {
+  const total = calculatePrice();
+  $('totalPrice').textContent = formatMoney(total);
+  $('copiesValue').textContent = String(state.copias);
+
+  const colorTxt = state.modoColor === 'color' ? 'Color' : 'B/N';
+  const sizeTxt = state.tamano === 'oficio' ? 'Oficio' : 'Carta';
+  const tipoTxt = state.esCedula
+    ? 'Cédula 150%'
+    : (state.kind === 'pdf' ? `${state.paginas} pág. PDF` : '1 hoja');
+  $('priceBreakdown').textContent = `${state.copias} × ${tipoTxt} · ${colorTxt} · ${sizeTxt}`;
+
+  document.querySelectorAll('.seg-btn[data-color]').forEach((b) => b.classList.toggle('active', b.dataset.color === state.modoColor));
+  document.querySelectorAll('.seg-btn[data-size]').forEach((b) => b.classList.toggle('active', b.dataset.size === state.tamano));
+}
+
+// ---------- Eventos Paso 1 ----------
+$('btnCamera').addEventListener('click', () => $('inputCamera').click());
+$('btnGallery').addEventListener('click', () => $('inputGallery').click());
+$('btnCedula').addEventListener('click', () => {
+  state.cedulaFront = null;
+  state.cedulaBack = null;
+  $('slotFront').classList.remove('filled');
+  $('slotBack').classList.remove('filled');
+  $('slotFront').innerHTML = '<span id="slotFrontLabel">1. Frente</span>';
+  $('slotBack').innerHTML = '<span id="slotBackLabel">2. Reverso</span>';
+  $('cedulaHint').innerHTML = 'Paso 1 de 2: toma la foto del <strong>frente</strong> de la cédula sobre un fondo liso y con buena luz.';
+  $('btnCaptureFront').classList.remove('hidden');
+  $('btnCaptureBack').classList.add('hidden');
+  setStep('stepCedula');
+});
+
+$('btnCedulaBackStep1').addEventListener('click', () => setStep('step1'));
+$('btnCaptureFront').addEventListener('click', () => $('inputCedulaFront').click());
+$('btnCaptureBack').addEventListener('click', () => $('inputCedulaBack').click());
+
+$('inputCedulaFront').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const img = await fileToImage(file);
+    state.cedulaFront = img;
+    const thumb = URL.createObjectURL(file);
+    $('slotFront').classList.add('filled');
+    $('slotFront').innerHTML = `<img src="${thumb}" alt="Frente"><span>Frente ✓</span>`;
+    $('cedulaHint').innerHTML = 'Paso 2 de 2: ahora toma la foto del <strong>reverso</strong> de la cédula.';
+    $('btnCaptureFront').classList.add('hidden');
+    $('btnCaptureBack').classList.remove('hidden');
+  } catch (err) {
+    showToast('No se pudo cargar la foto del frente.', true);
+  }
+});
+
+$('inputCedulaBack').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const img = await fileToImage(file);
+    state.cedulaBack = img;
+    const thumb = URL.createObjectURL(file);
+    $('slotBack').classList.add('filled');
+    $('slotBack').innerHTML = `<img src="${thumb}" alt="Reverso"><span>Reverso ✓</span>`;
+    state.kind = 'imagen';
+    state.esCedula = true;
+    state.rotation = 0;
+    state.filter = 'bn';
+    state.modoColor = 'bn';
+    state.tamano = 'carta';
+    state.baseCanvas = composeCedula150(state.cedulaFront, state.cedulaBack);
+    $('imageEditorArea').classList.remove('hidden');
+    $('pdfEditorArea').classList.add('hidden');
+    $('multiThumbStrip').classList.add('hidden');
+    $('step2Title').textContent = 'Cédula al 150% lista';
+    $('step2Sub').textContent = 'Ambas caras quedaron centradas en hoja Carta. Ajusta el filtro si lo deseas.';
+    updateFilterChips();
+    setStep('step2');
+    renderPreview();
+  } catch (err) {
+    showToast('No se pudo cargar la foto del reverso.', true);
+  }
+});
+
+async function handleImageFiles(files) {
+  const list = Array.from(files).slice(0, 4);
+  if (files.length > 4) {
+    showToast('Se tomaron las primeras 4 fotos para acomodarlas en una sola hoja.');
+  }
+  try {
+    const imgs = await Promise.all(list.map(fileToImage));
+    state.kind = 'imagen';
+    state.esCedula = false;
+    state.rawSources = imgs;
+    state.pdfFile = null;
+    state.rotation = 0;
+    state.filter = 'color';
+    state.baseCanvas = composeImagesToBase(imgs);
+    $('imageEditorArea').classList.remove('hidden');
+    $('pdfEditorArea').classList.add('hidden');
+    $('step2Title').textContent = imgs.length > 1 ? `${imgs.length} fotos en una hoja` : 'Arreglo automático';
+    $('step2Sub').textContent = 'Elige el acabado ideal. Todo se procesa gratis en tu celular.';
+
+    const strip = $('multiThumbStrip');
+    if (imgs.length > 1) {
+      strip.innerHTML = '';
+      list.forEach((f) => {
+        const im = document.createElement('img');
+        im.src = URL.createObjectURL(f);
+        strip.appendChild(im);
+      });
+      strip.classList.remove('hidden');
+    } else {
+      strip.classList.add('hidden');
+    }
+    updateFilterChips();
+    setStep('step2');
+    renderPreview();
+  } catch (err) {
+    showToast('No se pudieron abrir las imágenes seleccionadas.', true);
+  }
+}
+
+$('inputCamera').addEventListener('change', (e) => {
+  const files = e.target.files;
+  if (files && files.length > 0) handleImageFiles(files);
+  e.target.value = '';
+});
+
+$('inputGallery').addEventListener('change', (e) => {
+  const files = e.target.files;
+  if (!files || files.length === 0) return;
+
+  const pdf = Array.from(files).find((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+  if (pdf) {
+    if (pdf.size > CONFIG.MAX_FILE_BYTES) {
+      showToast('El PDF supera el límite de 15 MB.', true);
+      e.target.value = '';
+      return;
+    }
+    state.kind = 'pdf';
+    state.esCedula = false;
+    state.pdfFile = pdf;
+    state.rangoPaginas = '';
+    $('pdfFileName').textContent = pdf.name;
+    const kb = pdf.size / 1024;
+    $('pdfFileSize').textContent = kb > 1024 ? (kb / 1024).toFixed(2) + ' MB' : Math.max(1, Math.round(kb)) + ' KB';
+    $('pdfRangeInput').value = '';
+    $('imageEditorArea').classList.add('hidden');
+    $('pdfEditorArea').classList.remove('hidden');
+    $('step2Title').textContent = 'Archivo PDF listo';
+    $('step2Sub').textContent = 'Puedes indicar un rango de páginas si no necesitas imprimirlo todo.';
+    setStep('step2');
+  } else {
+    handleImageFiles(files);
+  }
+  e.target.value = '';
+});
+
+// ---------- Eventos Paso 2 ----------
+document.querySelectorAll('.chip-btn[data-filter]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.filter = btn.dataset.filter;
+    updateFilterChips();
+    renderPreview();
+  });
+});
+
+$('btnRotate').addEventListener('click', () => {
+  state.rotation = (state.rotation + 90) % 360;
+  renderPreview();
+});
+
+$('btnReset').addEventListener('click', () => {
+  state.rotation = 0;
+  state.filter = state.esCedula ? 'bn' : 'color';
+  updateFilterChips();
+  renderPreview();
+});
+
+$('pdfRangeInput').addEventListener('input', (e) => {
+  state.rangoPaginas = e.target.value.trim();
+  const count = parsePageRangeCount(state.rangoPaginas);
+  $('pdfPagesEstimate').textContent = state.rangoPaginas
+    ? `Páginas estimadas para el cálculo: ${count}`
+    : 'Si dejas «Todas», el precio se calcula por 1 página base (se ajusta en caja si tiene más).';
+});
+
+$('btnUseThis').addEventListener('click', () => {
+  if (state.kind === 'imagen' && !state.finalBlob) {
+    showToast('Espera un momento mientras termina de procesarse la imagen.');
+    return;
+  }
+  if (state.esCedula) {
+    state.modoColor = state.filter === 'bn' ? 'bn' : 'color';
+    state.tamano = 'carta';
+  } else if (state.kind === 'imagen') {
+    state.modoColor = state.filter === 'bn' ? 'bn' : 'color';
+  }
+  updatePriceUI();
+  setStep('step3');
+});
+
+$('btnBackTo1').addEventListener('click', () => setStep('step1'));
+
+// ---------- Eventos Paso 3 ----------
+$('btnCopiesMinus').addEventListener('click', () => {
+  state.copias = Math.max(1, state.copias - 1);
+  updatePriceUI();
+});
+$('btnCopiesPlus').addEventListener('click', () => {
+  state.copias = Math.min(200, state.copias + 1);
+  updatePriceUI();
+});
+document.querySelectorAll('.seg-btn[data-color]').forEach((b) => {
+  b.addEventListener('click', () => {
+    state.modoColor = b.dataset.color;
+    updatePriceUI();
+  });
+});
+document.querySelectorAll('.seg-btn[data-size]').forEach((b) => {
+  b.addEventListener('click', () => {
+    state.tamano = b.dataset.size;
+    updatePriceUI();
+  });
+});
+$('btnBackTo2').addEventListener('click', () => setStep('step2'));
+
+// ---------- Envío a Supabase + Seguimiento en vivo ----------
+function updateStatusUI(status, turno, errMsg) {
+  const icon = $('statusIcon');
+  const heading = $('statusHeading');
+  const msg = $('statusMessage');
+  const tlSent = $('tlSent');
+  const tlPrinting = $('tlPrinting');
+  const tlDone = $('tlDone');
+
+  if (turno) {
+    $('turnoTag').textContent = `Turno #${turno}`;
+    $('turnoTag').classList.remove('hidden');
+  }
+
+  tlSent.className = 'tl-item done';
+  tlPrinting.className = 'tl-item';
+  tlDone.className = 'tl-item';
+
+  if (status === 'pendiente') {
+    icon.className = 'status-icon';
+    icon.textContent = '✓';
+    heading.textContent = 'Enviado ✓';
+    msg.textContent = 'Tu archivo llegó a la papelería. En breve comenzará a imprimirse.';
+    tlPrinting.className = 'tl-item active';
+  } else if (status === 'imprimiendo') {
+    icon.className = 'status-icon';
+    icon.textContent = '🖨';
+    heading.textContent = 'Imprimiendo...';
+    msg.textContent = 'La impresora está sacando tu hoja ahora mismo.';
+    tlPrinting.className = 'tl-item active';
+  } else if (status === 'impreso') {
+    icon.className = 'status-icon ok';
+    icon.textContent = '✓';
+    heading.textContent = '¡Listo! Recoge tu hoja';
+    msg.textContent = 'Tu archivo fue eliminado de la nube automáticamente.';
+    tlPrinting.className = 'tl-item done';
+    tlDone.className = 'tl-item done';
+    stopPolling();
+  } else if (status === 'cancelado') {
+    icon.className = 'status-icon err';
+    icon.textContent = '✕';
+    heading.textContent = 'Trabajo cancelado';
+    msg.textContent = 'La tienda canceló este envío y el archivo fue eliminado.';
+    stopPolling();
+  } else if (status === 'error') {
+    icon.className = 'status-icon err';
+    icon.textContent = '!';
+    heading.textContent = 'Error al imprimir';
+    msg.textContent = errMsg || 'Avísale a la persona en mostrador para ayudarte.';
+    stopPolling();
+  }
+}
+
+function stopPolling() {
+  if (state.pollTimer) {
+    clearInterval(state.pollTimer);
+    state.pollTimer = null;
+  }
+}
+
+function startPolling(jobId) {
+  stopPolling();
+  const base = CONFIG.SUPABASE_URL.replace(/\/+$/, '');
+  state.pollTimer = setInterval(async () => {
+    try {
+      const res = await fetch(`${base}/rest/v1/cola_impresion?id=eq.${encodeURIComponent(jobId)}&select=estado,turno,mensaje_error`, {
+        headers: {
+          apikey: CONFIG.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${CONFIG.SUPABASE_ANON_KEY}`
+        }
+      });
+      if (!res.ok) return;
+      const rows = await res.json();
+      if (Array.isArray(rows) && rows.length > 0) {
+        updateStatusUI(rows[0].estado, rows[0].turno, rows[0].mensaje_error);
+      }
+    } catch (_) {
+      // Silenciar parpadeos de 4G y reintentar en el siguiente ciclo
+    }
+  }, 2500);
+}
+
+$('btnSendPrint').addEventListener('click', async () => {
+  const btn = $('btnSendPrint');
+  btn.disabled = true;
+  btn.textContent = 'Enviando...';
+
+  const total = calculatePrice();
+  const isPdf = state.kind === 'pdf';
+  const fileToUpload = isPdf ? state.pdfFile : state.finalBlob;
+
+  if (!fileToUpload) {
+    showToast('No hay archivo listo para enviar.', true);
+    btn.disabled = false;
+    btn.textContent = 'Enviar a imprimir';
+    return;
+  }
+  if (fileToUpload.size > CONFIG.MAX_FILE_BYTES) {
+    showToast('El archivo supera los 15 MB permitidos.', true);
+    btn.disabled = false;
+    btn.textContent = 'Enviar a imprimir';
+    return;
+  }
+
+  // Modo de prueba local (cuando Supabase aún no tiene URL/clave)
+  if (state.demoMode || !isConfigured()) {
+    const fakeTurno = Math.floor(10 + Math.random() * 89);
+    setStep('stepStatus');
+    updateStatusUI('pendiente', fakeTurno);
+    setTimeout(() => updateStatusUI('imprimiendo', fakeTurno), 2200);
+    setTimeout(() => updateStatusUI('impreso', fakeTurno), 4600);
+    btn.disabled = false;
+    btn.textContent = 'Enviar a imprimir';
+    return;
+  }
+
+  try {
+    const base = CONFIG.SUPABASE_URL.replace(/\/+$/, '');
+    const ext = isPdf ? 'pdf' : 'jpg';
+    const uid = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2, 8));
+    const safeSlug = state.tienda.slug.replace(/[^a-z0-9-_]/g, '') || 'general';
+    const storagePath = `${safeSlug}/${uid}.${ext}`;
+    const displayName = isPdf
+      ? state.pdfFile.name
+      : (state.esCedula ? `Cedula_150_${uid.slice(0, 6)}.jpg` : `Foto_${uid.slice(0, 6)}.jpg`);
+
+    // 1. Subir archivo a Supabase Storage
+    const upRes = await fetch(`${base}/storage/v1/object/${CONFIG.BUCKET}/${storagePath}`, {
+      method: 'POST',
+      headers: {
+        apikey: CONFIG.SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${CONFIG.SUPABASE_ANON_KEY}`,
+        'Content-Type': isPdf ? 'application/pdf' : 'image/jpeg',
+        'x-upsert': 'false'
+      },
+      body: fileToUpload
+    });
+    if (!upRes.ok) {
+      const txt = await upRes.text().catch(() => '');
+      throw new Error('Error subiendo archivo: ' + (txt || upRes.status));
+    }
+
+    // 2. Insertar registro en cola_impresion
+    const payload = {
+      tienda_slug: safeSlug,
+      archivo_path: storagePath,
+      nombre_archivo: displayName,
+      tipo_archivo: isPdf ? 'pdf' : 'imagen',
+      copias: state.copias,
+      modo_color: state.modoColor,
+      tamano: state.tamano,
+      es_cedula: state.esCedula,
+      rango_paginas: isPdf ? (state.rangoPaginas || null) : null,
+      paginas: state.paginas,
+      precio_estimado: total,
+      estado: 'pendiente'
+    };
+    const dbRes = await fetch(`${base}/rest/v1/cola_impresion`, {
+      method: 'POST',
+      headers: {
+        apikey: CONFIG.SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${CONFIG.SUPABASE_ANON_KEY}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=representation'
+      },
+      body: JSON.stringify(payload)
+    });
+    if (!dbRes.ok) {
+      const txt = await dbRes.text().catch(() => '');
+      throw new Error('Error registrando turno: ' + (txt || dbRes.status));
+    }
+    const inserted = await dbRes.json();
+    const job = Array.isArray(inserted) ? inserted[0] : inserted;
+    state.activeJobId = job.id;
+
+    setStep('stepStatus');
+    updateStatusUI('pendiente', job.turno);
+    startPolling(job.id);
+  } catch (err) {
+    showToast(err.message || 'No se pudo enviar el archivo. Revisa tus datos móviles.', true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Enviar a imprimir';
+  }
+});
+
+$('btnNewPrint').addEventListener('click', () => {
+  stopPolling();
+  state.rawSources = [];
+  state.baseCanvas = null;
+  state.finalBlob = null;
+  state.pdfFile = null;
+  state.esCedula = false;
+  state.copias = 1;
+  state.rangoPaginas = '';
+  $('turnoTag').classList.add('hidden');
+  setStep('step1');
+});
+
+// Inicio
+loadTienda();
+</script>
+</body>
+</html>
