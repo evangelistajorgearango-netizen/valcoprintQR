@@ -663,6 +663,42 @@
     background: var(--gold-dim);
     color: var(--gold);
   }
+  .crop-mode-switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .id-zoom-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 4px 0 10px;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    font-weight: 700;
+  }
+  .id-zoom-row input[type="range"] {
+    flex: 1;
+    accent-color: var(--gold);
+  }
+  .letter-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--gold-dim);
+    border: 1px solid rgba(212, 168, 67, 0.45);
+    color: var(--gold);
+    font-size: 0.72rem;
+    font-weight: 800;
+    margin: 0 auto 8px;
+  }
+  .center-row {
+    display: flex;
+    justify-content: center;
+  }
 </style>
 </head>
 <body>
@@ -786,15 +822,33 @@
     <div id="imageEditorArea">
       <div id="multiThumbStrip" class="thumb-strip hidden"></div>
 
-      <!-- Editor interactivo de 4 esquinas (recorte y perspectiva) -->
+      <!-- Editor interactivo de 4 esquinas / encuadre de cédula -->
       <div id="cropEditorArea" class="hidden">
+        <div id="idModeSwitch" class="crop-mode-switch hidden">
+          <button type="button" class="chip-btn active" id="btnModeCorners">✂ 4 esquinas</button>
+          <button type="button" class="chip-btn" id="btnModeIdFrame">▭ Encuadrar cédula</button>
+        </div>
         <p class="crop-tip" id="cropTip">Arrastra las 4 esquinas cian para encerrar solo el documento (sin fondo).</p>
         <div class="crop-stage" id="cropStage">
           <canvas id="cropCanvas"></canvas>
+          <div id="scanOverlay" class="processing-overlay hidden">
+            <div class="spinner"></div>
+            <span id="scanOverlayText">Analizando documento...</span>
+          </div>
         </div>
-        <div class="tool-row">
+        <div id="idZoomRow" class="id-zoom-row hidden">
+          <span>Zoom</span>
+          <input type="range" id="idZoomSlider" min="0.6" max="3.0" step="0.02" value="1.0">
+          <span id="idZoomLabel">100%</span>
+        </div>
+        <div class="tool-row-3" id="cropToolsCorners">
           <button type="button" class="ghost-btn" id="btnAutoCorners">Auto-detectar</button>
-          <button type="button" class="ghost-btn" id="btnFullCorners">Hoja completa</button>
+          <button type="button" class="ghost-btn" id="btnCropRotate">↻ Girar 90°</button>
+          <button type="button" class="ghost-btn" id="btnFullCorners">Foto completa</button>
+        </div>
+        <div class="tool-row hidden" id="cropToolsIdFrame">
+          <button type="button" class="ghost-btn" id="btnIdRotate">↻ Girar 90°</button>
+          <button type="button" class="ghost-btn" id="btnIdCenter">Centrar foto</button>
         </div>
         <div class="btn-stack" style="margin-bottom:10px;">
           <button type="button" class="primary-btn gold-btn" id="btnApplyCrop">Aplicar recorte y enderezar</button>
@@ -804,6 +858,9 @@
 
       <!-- Vista previa procesada -->
       <div id="normalPreviewArea">
+        <div id="letterPreviewBadgeWrap" class="center-row hidden">
+          <span class="letter-badge">Hoja Carta vertical · Frente arriba + Reverso abajo al 150% exacto</span>
+        </div>
         <div class="preview-box">
           <canvas id="previewCanvas"></canvas>
           <div id="procOverlay" class="processing-overlay hidden">
@@ -970,6 +1027,14 @@ const state = {
   cedulaFrontCorners: null,
   cedulaBackCorners: null,
   draggingCorner: -1,
+  // Modo encuadre horizontal exacto 85.6:54 para cédula
+  cropSubMode: 'corners', // 'corners' | 'idframe'
+  idZoom: 1,
+  idPanX: 0,
+  idPanY: 0,
+  idDragging: false,
+  idDragStartX: 0,
+  idDragStartY: 0,
   pollTimer: null,
   activeJobId: null
 };
@@ -1144,139 +1209,245 @@ function isConvexQuad(pts) {
   return true;
 }
 
-// Detecta las 4 esquinas del documento o cédula en coordenadas normalizadas [0..1]
-// Orden devuelto: [TL, TR, BR, BL]
-function detectDocumentCorners(srcCanvas) {
-  const maxSide = 300;
+// ---------- Carga diferida/asíncrona de OpenCV.js con timeout y respaldo seguro ----------
+let openCvPromise = null;
+let openCvReady = false;
+
+function loadOpenCV(timeoutMs = 8000) {
+  if (openCvReady && window.cv && window.cv.Mat) return Promise.resolve(true);
+  if (openCvPromise) return openCvPromise;
+
+  openCvPromise = new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      openCvReady = ok;
+      resolve(ok);
+    };
+    const timer = setTimeout(() => finish(false), timeoutMs);
+
+    if (window.cv && window.cv.Mat) {
+      finish(true);
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://docs.opencv.org/4.10.0/opencv.js';
+    script.async = true;
+    script.onload = () => {
+      const waitReady = () => {
+        if (window.cv && window.cv.Mat) return finish(true);
+        if (window.cv && typeof window.cv.onRuntimeInitialized === 'function') {
+          const prev = window.cv.onRuntimeInitialized;
+          window.cv.onRuntimeInitialized = () => {
+            try { prev(); } catch (_) {}
+            finish(true);
+          };
+        } else if (window.cv) {
+          window.cv.onRuntimeInitialized = () => finish(true);
+        }
+        // Polling corto de seguridad por si ya estaba inicializado
+        const check = setInterval(() => {
+          if (settled) return clearInterval(check);
+          if (window.cv && window.cv.Mat) {
+            clearInterval(check);
+            finish(true);
+          }
+        }, 80);
+      };
+      waitReady();
+    };
+    script.onerror = () => finish(false);
+    document.head.appendChild(script);
+  });
+  return openCvPromise;
+}
+
+function fullImageCorners() {
+  return [
+    { x: 0, y: 0 },
+    { x: 1, y: 0 },
+    { x: 1, y: 1 },
+    { x: 0, y: 1 }
+  ];
+}
+
+// Ordena 4 esquinas siempre como [TL, TR, BR, BL] para que nunca salga volteada ni espejada
+function orderCorners(pts) {
+  const arr = pts.map((p) => ({ x: Number(p.x), y: Number(p.y) }));
+  // TL: menor x+y, BR: mayor x+y
+  const sums = arr.map((p) => p.x + p.y);
+  const tl = arr[sums.indexOf(Math.min(...sums))];
+  const br = arr[sums.indexOf(Math.max(...sums))];
+  // TR: menor y-x (mayor x-y), BL: mayor y-x (menor x-y)
+  const diffs = arr.map((p) => p.y - p.x);
+  const tr = arr[diffs.indexOf(Math.min(...diffs))];
+  const bl = arr[diffs.indexOf(Math.max(...diffs))];
+  return [tl, tr, br, bl];
+}
+
+// Validación estricta: solo acepta cuadriláteros convexos, 20%-95% del área y proporción realista
+function isValidDocumentQuad(pts) {
+  if (!pts || pts.length !== 4) return false;
+  const ordered = orderCorners(pts);
+  if (!isConvexQuad(ordered)) return false;
+
+  const area = quadArea(ordered);
+  if (area < 0.20 || area > 0.95) return false;
+
+  const d = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+  const sides = [
+    d(ordered[0], ordered[1]),
+    d(ordered[1], ordered[2]),
+    d(ordered[2], ordered[3]),
+    d(ordered[3], ordered[0])
+  ];
+  const minSide = Math.min(...sides);
+  const maxSide = Math.max(...sides);
+  if (minSide < 0.18) return false;
+  if (maxSide / Math.max(1e-6, minSide) > 2.4) return false;
+
+  // Verificar que los 4 puntos sean distintos entre sí
+  const uniq = new Set(ordered.map((p) => `${Math.round(p.x * 100)},${Math.round(p.y * 100)}`));
+  if (uniq.size < 4) return false;
+  return true;
+}
+
+// Detección REAL con OpenCV.js: cvtColor -> GaussianBlur -> Canny -> findContours -> approxPolyDP
+function detectWithOpenCV(srcCanvas) {
+  const cv = window.cv;
+  const maxSide = 520;
   const sw = srcCanvas.width;
   const sh = srcCanvas.height;
   const scale = Math.min(1, maxSide / Math.max(sw, sh));
-  const w = Math.max(32, Math.round(sw * scale));
-  const h = Math.max(32, Math.round(sh * scale));
+  const w = Math.max(40, Math.round(sw * scale));
+  const h = Math.max(40, Math.round(sh * scale));
 
   const tmp = createCanvas(w, h);
-  const tctx = tmp.getContext('2d');
-  tctx.drawImage(srcCanvas, 0, 0, w, h);
-  const data = tctx.getImageData(0, 0, w, h).data;
+  tmp.getContext('2d').drawImage(srcCanvas, 0, 0, w, h);
 
-  // 1) Color promedio del borde externo (fondo de la mesa/pared)
-  const borderR = [], borderG = [], borderB = [];
-  const ring = Math.max(2, Math.round(Math.min(w, h) * 0.035));
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      if (x < ring || x >= w - ring || y < ring || y >= h - ring) {
-        if ((x + y) % 2 === 0) {
-          const i = (y * w + x) * 4;
-          borderR.push(data[i]);
-          borderG.push(data[i + 1]);
-          borderB.push(data[i + 2]);
+  const src = cv.imread(tmp);
+  const gray = new cv.Mat();
+  const blur = new cv.Mat();
+  const edges = new cv.Mat();
+  const dilated = new cv.Mat();
+  const kernel = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
+  const imgArea = w * h;
+
+  let bestQuad = null;
+  let bestArea = 0;
+
+  try {
+    cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+    cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
+
+    // Dos pasadas de Canny para cubrir tanto alto como bajo contraste
+    const cannyPasses = [
+      [50, 150],
+      [30, 100]
+    ];
+
+    for (const [t1, t2] of cannyPasses) {
+      cv.Canny(blur, edges, t1, t2);
+      cv.dilate(edges, dilated, kernel, new cv.Point(-1, -1), 2);
+
+      const contours = new cv.MatVector();
+      const hierarchy = new cv.Mat();
+      cv.findContours(dilated, contours, hierarchy, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
+
+      for (let i = 0; i < contours.size(); i++) {
+        const cnt = contours.get(i);
+        const area = cv.contourArea(cnt);
+        if (area >= imgArea * 0.20 && area <= imgArea * 0.95 && area > bestArea) {
+          const peri = cv.arcLength(cnt, true);
+          for (const eps of [0.025, 0.04]) {
+            const approx = new cv.Mat();
+            cv.approxPolyDP(cnt, approx, eps * peri, true);
+            if (approx.rows === 4 && cv.isContourConvex(approx)) {
+              const pts = [];
+              for (let k = 0; k < 4; k++) {
+                pts.push({
+                  x: Math.max(0, Math.min(1, approx.data32S[k * 2] / w)),
+                  y: Math.max(0, Math.min(1, approx.data32S[k * 2 + 1] / h))
+                });
+              }
+              const ordered = orderCorners(pts);
+              if (isValidDocumentQuad(ordered)) {
+                bestArea = area;
+                bestQuad = ordered;
+                approx.delete();
+                break;
+              }
+            }
+            approx.delete();
+          }
         }
+        cnt.delete();
       }
+      contours.delete();
+      hierarchy.delete();
+      if (bestQuad) break;
     }
-  }
-  borderR.sort((a, b) => a - b);
-  borderG.sort((a, b) => a - b);
-  borderB.sort((a, b) => a - b);
-  const mid = Math.floor(borderR.length / 2);
-  const bgR = borderR[mid] ?? 128;
-  const bgG = borderG[mid] ?? 128;
-  const bgB = borderB[mid] ?? 128;
-
-  // 2) Luminancia suavizada (blur 3x3 simple) y mapa de distancia al fondo
-  const lum = new Float32Array(w * h);
-  const fg = new Uint8Array(w * h);
-  const bgDist = new Float32Array(w * h);
-  const distArr = [];
-
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const idx = y * w + x;
-      const i = idx * 4;
-      const r = data[i], g = data[i + 1], b = data[i + 2];
-      lum[idx] = 0.299 * r + 0.587 * g + 0.114 * b;
-      const dr = r - bgR, dg = g - bgG, db = b - bgB;
-      const dist = Math.sqrt(dr * dr + dg * dg + db * db);
-      bgDist[idx] = dist;
-      if ((x + y) % 3 === 0) distArr.push(dist);
-    }
+  } finally {
+    src.delete();
+    gray.delete();
+    blur.delete();
+    edges.delete();
+    dilated.delete();
+    kernel.delete();
   }
 
-  // Umbral adaptativo de separación documento vs fondo
-  distArr.sort((a, b) => a - b);
-  const p70 = distArr[Math.floor(distArr.length * 0.7)] || 35;
-  const fgThresh = Math.max(26, Math.min(72, p70 * 0.72));
+  return bestQuad;
+}
 
-  // 3) Detección de bordes Sobel + máscara de primer plano
-  const grad = new Float32Array(w * h);
-  let gradSum = 0;
-  for (let y = 1; y < h - 1; y++) {
-    for (let x = 1; x < w - 1; x++) {
-      const idx = y * w + x;
-      const gx =
-        -lum[idx - w - 1] + lum[idx - w + 1] -
-        2 * lum[idx - 1] + 2 * lum[idx + 1] -
-        lum[idx + w - 1] + lum[idx + w + 1];
-      const gy =
-        -lum[idx - w - 1] - 2 * lum[idx - w] - lum[idx - w + 1] +
-        lum[idx + w - 1] + 2 * lum[idx + w] + lum[idx + w + 1];
-      const mag = Math.sqrt(gx * gx + gy * gy);
-      grad[idx] = mag;
-      gradSum += mag;
-      if (bgDist[idx] > fgThresh) fg[idx] = 1;
-    }
-  }
-  const edgeThresh = Math.max(38, (gradSum / (w * h)) * 2.1);
+function setScanOverlay(visible, text) {
+  const ov = $('scanOverlay');
+  if (!ov) return;
+  if (text) $('scanOverlayText').textContent = text;
+  ov.classList.toggle('hidden', !visible);
+}
 
-  // 4) Buscar la mayor concentración de píxeles candidatos (borde del documento o región FG)
-  // Usando solo píxeles interiores con vecinos para ignorar ruido suelto en la mesa
-  const candidates = [];
-  for (let y = 2; y < h - 2; y += 2) {
-    for (let x = 2; x < w - 2; x += 2) {
-      const idx = y * w + x;
-      const isEdge = grad[idx] > edgeThresh;
-      const isFgBoundary =
-        fg[idx] === 1 &&
-        (fg[idx - 2] === 0 || fg[idx + 2] === 0 || fg[idx - 2 * w] === 0 || fg[idx + 2 * w] === 0);
-      if (isFgBoundary || (isEdge && bgDist[idx] > fgThresh * 0.48)) {
-        candidates.push({ x, y });
+// Ejecuta OpenCV.js con respaldo seguro: si no hay alta confianza, deja 100% de la foto completa
+async function detectDocumentCornersAsync(srcCanvas) {
+  try {
+    const ok = await loadOpenCV(8000);
+    if (ok && window.cv && window.cv.Mat) {
+      const quad = detectWithOpenCV(srcCanvas);
+      if (quad) {
+        return { corners: quad, confident: true, engine: 'opencv' };
       }
+      return { corners: fullImageCorners(), confident: false, engine: 'opencv' };
     }
-  }
+  } catch (_) {}
+  // Fallback si la red está lenta o bloqueó OpenCV: NO recortar un pedazo al azar
+  return { corners: fullImageCorners(), confident: false, engine: 'fallback' };
+}
 
-  // Si hay suficientes píxeles de borde de primer plano, calcular esquinas con percentil robusto
-  if (candidates.length < 40) {
-    return defaultInsetCorners(0.04);
-  }
-
-  function pickExtremeCorner(scoreFn, invert = false) {
-    // Ordenar por score de esquina y promediar un cluster pequeño (percentil 1%..3%)
-    const scored = candidates.map((p) => ({ p, s: scoreFn(p.x, p.y) }));
-    scored.sort((a, b) => (invert ? b.s - a.s : a.s - b.s));
-    const start = Math.floor(scored.length * 0.005);
-    const end = Math.max(start + 6, Math.min(scored.length, Math.floor(scored.length * 0.025)));
-    let sx = 0, sy = 0, n = 0;
-    for (let i = start; i < end; i++) {
-      sx += scored[i].p.x;
-      sy += scored[i].p.y;
-      n++;
+function detectDocumentCorners(srcCanvas) {
+  try {
+    if (openCvReady && window.cv && window.cv.Mat) {
+      const quad = detectWithOpenCV(srcCanvas);
+      if (quad) return quad;
     }
-    return {
-      x: Math.max(0, Math.min(1, (sx / n) / w)),
-      y: Math.max(0, Math.min(1, (sy / n) / h))
-    };
-  }
+  } catch (_) {}
+  return fullImageCorners();
+}
 
-  const tl = pickExtremeCorner((x, y) => x + y, false);
-  const tr = pickExtremeCorner((x, y) => x - y, true);
-  const br = pickExtremeCorner((x, y) => x + y, true);
-  const bl = pickExtremeCorner((x, y) => x - y, false);
-  const quad = [tl, tr, br, bl];
+// Rotación física de un canvas (90° en sentido horario)
+function rotateCanvas90(srcCanvas) {
+  const out = createCanvas(srcCanvas.height, srcCanvas.width);
+  const ctx = out.getContext('2d');
+  ctx.translate(out.width / 2, out.height / 2);
+  ctx.rotate(Math.PI / 2);
+  ctx.drawImage(srcCanvas, -srcCanvas.width / 2, -srcCanvas.height / 2);
+  return out;
+}
 
-  const area = quadArea(quad);
-  if (!isConvexQuad(quad) || area < 0.14 || area > 0.96) {
-    return defaultInsetCorners(0.04);
-  }
-  return quad;
+function rotateCorners90(corners) {
+  // (x, y) -> (1 - y, x) y reordenar [TL, TR, BR, BL]
+  return orderCorners(corners.map((p) => ({ x: 1 - p.y, y: p.x })));
 }
 
 // Resuelve sistema lineal Ax = b por eliminación gaussiana con pivoteo parcial
@@ -1301,12 +1472,13 @@ function solveLinearSystem(A, b) {
   return M.map((row) => row[n]);
 }
 
-// Transformación de perspectiva (homografía inversa 3x3 con interpolación bilineal)
-// corners: [TL, TR, BR, BL] en coords normalizadas 0..1 del srcCanvas
+// Transformación de perspectiva: usa OpenCV getPerspectiveTransform + warpPerspective si está listo,
+// o homografía inversa bilineal en JS puro como respaldo.
 function warpPerspective(srcCanvas, corners, maxDim = CONFIG.MAX_UPLOAD_DIM) {
+  const ordered = orderCorners(corners);
   const sw = srcCanvas.width;
   const sh = srcCanvas.height;
-  const srcPts = corners.map((c) => ({ x: c.x * sw, y: c.y * sh }));
+  const srcPts = ordered.map((c) => ({ x: c.x * sw, y: c.y * sh }));
 
   const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
   const topW = dist(srcPts[0], srcPts[1]);
@@ -1320,7 +1492,42 @@ function warpPerspective(srcCanvas, corners, maxDim = CONFIG.MAX_UPLOAD_DIM) {
   outW = scaled.w;
   outH = scaled.h;
 
-  // Destino -> Origen (para muestrear cada píxel de salida sin huecos)
+  // Motor real OpenCV.js
+  if (openCvReady && window.cv && window.cv.Mat && typeof window.cv.getPerspectiveTransform === 'function') {
+    let srcMat, dstMat, srcTri, dstTri, M;
+    try {
+      const cv = window.cv;
+      srcMat = cv.imread(srcCanvas);
+      dstMat = new cv.Mat();
+      srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [
+        srcPts[0].x, srcPts[0].y,
+        srcPts[1].x, srcPts[1].y,
+        srcPts[2].x, srcPts[2].y,
+        srcPts[3].x, srcPts[3].y
+      ]);
+      dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [
+        0, 0,
+        outW - 1, 0,
+        outW - 1, outH - 1,
+        0, outH - 1
+      ]);
+      M = cv.getPerspectiveTransform(srcTri, dstTri);
+      cv.warpPerspective(srcMat, dstMat, M, new cv.Size(outW, outH), cv.INTER_LINEAR, cv.BORDER_CONSTANT, new cv.Scalar(255, 255, 255, 255));
+      const outCv = createCanvas(outW, outH);
+      cv.imshow(outCv, dstMat);
+      return outCv;
+    } catch (_) {
+      // Continuar al respaldo bilineal JS si algo falla
+    } finally {
+      if (srcMat) srcMat.delete();
+      if (dstMat) dstMat.delete();
+      if (srcTri) srcTri.delete();
+      if (dstTri) dstTri.delete();
+      if (M) M.delete();
+    }
+  }
+
+  // Destino -> Origen (respaldo bilineal puro JS)
   const dstPts = [
     { x: 0, y: 0 },
     { x: outW - 1, y: 0 },
@@ -1386,13 +1593,65 @@ function warpPerspective(srcCanvas, corners, maxDim = CONFIG.MAX_UPLOAD_DIM) {
   return out;
 }
 
-// ---------- Editor táctil de 4 esquinas ----------
+// ---------- Editor táctil de 4 esquinas y encuadre horizontal exacto 85.6:54 para cédula ----------
+function getIdGuideRect(w, h) {
+  const ratio = 85.6 / 54;
+  let fw = w * 0.88;
+  let fh = fw / ratio;
+  if (fh > h * 0.78) {
+    fh = h * 0.78;
+    fw = fh * ratio;
+  }
+  return { x: (w - fw) / 2, y: (h - fh) / 2, w: fw, h: fh };
+}
+
 function drawCropEditor() {
   const src = state.cropSourceCanvas;
   const pts = state.cropCorners;
-  if (!src || !pts) return;
+  if (!src) return;
 
   const cv = $('cropCanvas');
+
+  if (state.cropSubMode === 'idframe') {
+    const w = 720;
+    const h = 540;
+    if (cv.width !== w || cv.height !== h) {
+      cv.width = w;
+      cv.height = h;
+    }
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#070E1A';
+    ctx.fillRect(0, 0, w, h);
+
+    const frame = getIdGuideRect(w, h);
+    const fitScale = Math.max(frame.w / src.width, frame.h / src.height);
+    const drawW = src.width * fitScale * state.idZoom;
+    const drawH = src.height * fitScale * state.idZoom;
+    const dx = (w - drawW) / 2 + state.idPanX * w;
+    const dy = (h - drawH) / 2 + state.idPanY * h;
+    ctx.drawImage(src, dx, dy, drawW, drawH);
+
+    // Máscara oscura fuera del rectángulo guía 85.6:54
+    ctx.save();
+    ctx.fillStyle = 'rgba(11, 21, 38, 0.68)';
+    ctx.beginPath();
+    ctx.rect(0, 0, w, h);
+    ctx.rect(frame.x, frame.y, frame.w, frame.h);
+    ctx.fill('evenodd');
+    ctx.restore();
+
+    ctx.strokeStyle = '#D4A843';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(frame.x, frame.y, frame.w, frame.h);
+    ctx.setLineDash([12, 8]);
+    ctx.strokeStyle = 'rgba(0, 229, 255, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(frame.x + 6, frame.y + 6, frame.w - 12, frame.h - 12);
+    ctx.setLineDash([]);
+    return;
+  }
+
+  if (!pts) return;
   const maxW = 900;
   const scale = Math.min(1, maxW / Math.max(src.width, src.height));
   const w = Math.round(src.width * scale);
@@ -1427,24 +1686,65 @@ function drawCropEditor() {
   ctx.closePath();
   ctx.stroke();
 
-  // 4 tiradores grandes y claros para dedo
-  const r = Math.max(15, Math.round(Math.min(w, h) * 0.042));
+  // 4 tiradores grandes y fáciles de agarrar con el dedo
+  const r = Math.max(18, Math.round(Math.min(w, h) * 0.048));
   pts.forEach((p, idx) => {
     const px = p.x * w;
     const py = p.y * h;
     ctx.beginPath();
     ctx.arc(px, py, r, 0, Math.PI * 2);
-    ctx.fillStyle = state.draggingCorner === idx ? '#D4A843' : 'rgba(0, 229, 255, 0.28)';
+    ctx.fillStyle = state.draggingCorner === idx ? 'rgba(212, 168, 67, 0.45)' : 'rgba(0, 229, 255, 0.28)';
     ctx.fill();
-    ctx.lineWidth = Math.max(3, Math.round(r * 0.2));
-    ctx.strokeStyle = state.draggingCorner === idx ? '#FFFFFF' : '#00E5FF';
+    ctx.lineWidth = Math.max(3, Math.round(r * 0.18));
+    ctx.strokeStyle = state.draggingCorner === idx ? '#D4A843' : '#00E5FF';
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(px, py, Math.max(5, r * 0.3), 0, Math.PI * 2);
+    ctx.arc(px, py, Math.max(5, r * 0.28), 0, Math.PI * 2);
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
   });
+}
+
+function captureIdFrameCanvas() {
+  const src = state.cropSourceCanvas;
+  const w = 720, h = 540;
+  const frame = getIdGuideRect(w, h);
+  const fitScale = Math.max(frame.w / src.width, frame.h / src.height);
+  const drawW = src.width * fitScale * state.idZoom;
+  const drawH = src.height * fitScale * state.idZoom;
+  const dx = (w - drawW) / 2 + state.idPanX * w;
+  const dy = (h - drawH) / 2 + state.idPanY * h;
+
+  const outW = 1284; // proporción 85.6 mm
+  const outH = 810;  // proporción 54.0 mm
+  const sx = ((frame.x - dx) / drawW) * src.width;
+  const sy = ((frame.y - dy) / drawH) * src.height;
+  const sw = (frame.w / drawW) * src.width;
+  const sh = (frame.h / drawH) * src.height;
+
+  const out = createCanvas(outW, outH);
+  const ctx = out.getContext('2d');
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, outW, outH);
+  ctx.drawImage(src, sx, sy, sw, sh, 0, 0, outW, outH);
+  return out;
+}
+
+function setCropSubMode(subMode) {
+  state.cropSubMode = subMode;
+  const isFrame = subMode === 'idframe';
+  $('btnModeCorners').classList.toggle('active', !isFrame);
+  $('btnModeIdFrame').classList.toggle('active', isFrame);
+  $('idZoomRow').classList.toggle('hidden', !isFrame);
+  $('cropToolsCorners').classList.toggle('hidden', isFrame);
+  $('cropToolsIdFrame').classList.toggle('hidden', !isFrame);
+  if (isFrame) {
+    $('cropTip').textContent = 'Mueve la foto con el dedo y ajusta Zoom hasta encuadrar toda la cédula.';
+  } else {
+    $('cropTip').textContent = 'Arrastra las 4 esquinas cian para encerrar solo el documento (sin fondo).';
+  }
+  drawCropEditor();
 }
 
 function getCanvasNormPoint(ev) {
@@ -1456,27 +1756,37 @@ function getCanvasNormPoint(ev) {
   };
 }
 
-function openCropEditor(sourceCanvas, corners, target, tipText, applyLabel) {
+function openCropEditor(sourceCanvas, corners, target, tipText, applyLabel, defaultSubMode = 'corners') {
   state.cropMode = true;
   state.cropTarget = target;
   state.cropSourceCanvas = sourceCanvas;
-  state.cropCorners = corners ? corners.map((p) => ({ x: p.x, y: p.y })) : detectDocumentCorners(sourceCanvas);
-  $('cropTip').textContent = tipText || 'Arrastra las 4 esquinas cian para encerrar solo el documento (sin fondo).';
+  state.cropCorners = corners ? orderCorners(corners).map((p) => ({ x: p.x, y: p.y })) : fullImageCorners();
+  state.idZoom = 1;
+  state.idPanX = 0;
+  state.idPanY = 0;
+  $('idZoomSlider').value = '1.0';
+  $('idZoomLabel').textContent = '100%';
+  const isCedula = target === 'cedulaFront' || target === 'cedulaBack';
+  $('idModeSwitch').classList.toggle('hidden', !isCedula);
   $('btnApplyCrop').textContent = applyLabel || 'Aplicar recorte y enderezar';
   $('btnCancelCrop').classList.toggle('hidden', target !== 'single');
   $('cropEditorArea').classList.remove('hidden');
   $('normalPreviewArea').classList.add('hidden');
+  $('letterPreviewBadgeWrap').classList.add('hidden');
   $('btnUseThis').classList.add('hidden');
   $('btnBackTo1').classList.add('hidden');
   $('multiThumbStrip').classList.add('hidden');
-  drawCropEditor();
+  setCropSubMode(isCedula ? defaultSubMode : 'corners');
+  if (tipText && defaultSubMode !== 'idframe') $('cropTip').textContent = tipText;
 }
 
 function closeCropEditor() {
   state.cropMode = false;
   state.draggingCorner = -1;
+  state.idDragging = false;
   $('cropEditorArea').classList.add('hidden');
   $('normalPreviewArea').classList.remove('hidden');
+  $('letterPreviewBadgeWrap').classList.toggle('hidden', !state.esCedula);
   $('btnUseThis').classList.remove('hidden');
   $('btnBackTo1').classList.remove('hidden');
 }
@@ -1841,25 +2151,30 @@ $('inputCedulaFront').addEventListener('change', async (e) => {
   if (!file) return;
   try {
     const img = await fileToImage(file);
-    const raw = imageToCanvas(img, CONFIG.MAX_UPLOAD_DIM);
-    const corners = detectDocumentCorners(raw);
+    let raw = imageToCanvas(img, CONFIG.MAX_UPLOAD_DIM);
     state.cedulaFrontRaw = raw;
-    state.cedulaFrontCorners = corners;
     state.kind = 'imagen';
     state.esCedula = true;
     $('imageEditorArea').classList.remove('hidden');
     $('pdfEditorArea').classList.add('hidden');
     $('step2Title').textContent = 'Ajustar frente de cédula';
-    $('step2Sub').textContent = 'Detectamos los bordes automáticamente. Ajusta las esquinas si hace falta.';
-    openCropEditor(
-      raw,
-      corners,
-      'cedulaFront',
-      'Frente: arrastra las 4 esquinas para quitar el fondo de la mesa.',
-      'Usar este frente ✓'
-    );
+    $('step2Sub').textContent = 'Usa 4 esquinas o el rectángulo guía horizontal para no cortar nada.';
+    openCropEditor(raw, fullImageCorners(), 'cedulaFront', 'Analizando frente de la cédula...', 'Usar este frente ✓', 'corners');
     setStep('step2');
+    setScanOverlay(true, 'Analizando documento...');
+    const res = await detectDocumentCornersAsync(raw);
+    setScanOverlay(false);
+    state.cedulaFrontCorners = res.corners;
+    state.cropCorners = res.corners.map((p) => ({ x: p.x, y: p.y }));
+    if (res.confident) {
+      $('cropTip').textContent = 'Bordes detectados. Revisa las 4 esquinas o usa «Encuadrar cédula».';
+    } else {
+      $('cropTip').textContent = 'Ajusta las esquinas si quieres recortar, o usa «Encuadrar cédula».';
+      setCropSubMode('idframe');
+    }
+    drawCropEditor();
   } catch (err) {
+    setScanOverlay(false);
     showToast('No se pudo cargar la foto del frente.', true);
   }
 });
@@ -1870,25 +2185,30 @@ $('inputCedulaBack').addEventListener('change', async (e) => {
   if (!file) return;
   try {
     const img = await fileToImage(file);
-    const raw = imageToCanvas(img, CONFIG.MAX_UPLOAD_DIM);
-    const corners = detectDocumentCorners(raw);
+    let raw = imageToCanvas(img, CONFIG.MAX_UPLOAD_DIM);
     state.cedulaBackRaw = raw;
-    state.cedulaBackCorners = corners;
     state.kind = 'imagen';
     state.esCedula = true;
     $('imageEditorArea').classList.remove('hidden');
     $('pdfEditorArea').classList.add('hidden');
     $('step2Title').textContent = 'Ajustar reverso de cédula';
-    $('step2Sub').textContent = 'Detectamos los bordes automáticamente. Ajusta las esquinas si hace falta.';
-    openCropEditor(
-      raw,
-      corners,
-      'cedulaBack',
-      'Reverso: arrastra las 4 esquinas para quitar el fondo de la mesa.',
-      'Usar este reverso ✓'
-    );
+    $('step2Sub').textContent = 'Usa 4 esquinas o el rectángulo guía horizontal para no cortar el código de barras.';
+    openCropEditor(raw, fullImageCorners(), 'cedulaBack', 'Analizando reverso de la cédula...', 'Usar este reverso ✓', 'corners');
     setStep('step2');
+    setScanOverlay(true, 'Analizando documento...');
+    const res = await detectDocumentCornersAsync(raw);
+    setScanOverlay(false);
+    state.cedulaBackCorners = res.corners;
+    state.cropCorners = res.corners.map((p) => ({ x: p.x, y: p.y }));
+    if (res.confident) {
+      $('cropTip').textContent = 'Bordes detectados. Revisa las 4 esquinas o usa «Encuadrar cédula».';
+    } else {
+      $('cropTip').textContent = 'Ajusta las esquinas si quieres recortar, o usa «Encuadrar cédula».';
+      setCropSubMode('idframe');
+    }
+    drawCropEditor();
   } catch (err) {
+    setScanOverlay(false);
     showToast('No se pudo cargar la foto del reverso.', true);
   }
 });
@@ -1909,27 +2229,47 @@ async function handleImageFiles(files) {
 
     $('imageEditorArea').classList.remove('hidden');
     $('pdfEditorArea').classList.add('hidden');
+    $('letterPreviewBadgeWrap').classList.add('hidden');
 
     if (imgs.length === 1) {
       const raw = imageToCanvas(imgs[0], CONFIG.MAX_UPLOAD_DIM);
-      const corners = detectDocumentCorners(raw);
       state.singleSourceCanvas = raw;
-      state.singleCorners = corners;
-      state.baseCanvas = warpPerspective(raw, corners, CONFIG.MAX_UPLOAD_DIM);
+      state.singleCorners = fullImageCorners();
+      state.baseCanvas = raw;
       $('multiThumbStrip').classList.add('hidden');
       $('btnAdjustCrop').classList.remove('hidden');
-      $('step2Title').textContent = 'Escáner automático listo';
-      $('step2Sub').textContent = 'Recortamos el fondo y enderezamos la hoja. Puedes ajustar «Esquinas» si lo deseas.';
+      $('step2Title').textContent = 'Escáner de documento';
+      $('step2Sub').textContent = 'Analizando bordes del documento...';
       closeCropEditor();
+      updateFilterChips();
+      setStep('step2');
+      $('procOverlay').classList.remove('hidden');
+      const res = await detectDocumentCornersAsync(raw);
+      state.singleCorners = res.corners;
+      if (res.confident) {
+        state.baseCanvas = warpPerspective(raw, res.corners, CONFIG.MAX_UPLOAD_DIM);
+        $('step2Title').textContent = 'Documento recortado y enderezado';
+        $('step2Sub').textContent = 'Si deseas afinar los bordes, pulsa «✂ Esquinas».';
+      } else {
+        state.baseCanvas = raw;
+        $('step2Title').textContent = 'Foto completa lista';
+        $('step2Sub').textContent = 'Ajusta las esquinas si quieres recortar el fondo.';
+        showToast('Ajusta las esquinas si quieres recortar');
+      }
+      renderPreview();
     } else {
       state.singleSourceCanvas = null;
       state.singleCorners = null;
-      // Para collage 2..4 fotos, enderezar cada foto automáticamente
-      const scannedCanvases = imgs.map((im) => {
+      closeCropEditor();
+      updateFilterChips();
+      setStep('step2');
+      $('procOverlay').classList.remove('hidden');
+      const scannedCanvases = [];
+      for (const im of imgs) {
         const raw = imageToCanvas(im, 1400);
-        const corners = detectDocumentCorners(raw);
-        return warpPerspective(raw, corners, 1400);
-      });
+        const res = await detectDocumentCornersAsync(raw);
+        scannedCanvases.push(res.confident ? warpPerspective(raw, res.corners, 1400) : raw);
+      }
       state.baseCanvas = composeImagesToBase(scannedCanvases);
       $('btnAdjustCrop').classList.add('hidden');
       $('step2Title').textContent = `${imgs.length} fotos en una hoja`;
@@ -1942,13 +2282,10 @@ async function handleImageFiles(files) {
         strip.appendChild(im);
       });
       strip.classList.remove('hidden');
-      closeCropEditor();
+      renderPreview();
     }
-
-    updateFilterChips();
-    setStep('step2');
-    renderPreview();
   } catch (err) {
+    $('procOverlay').classList.add('hidden');
     showToast('No se pudieron abrir las imágenes seleccionadas.', true);
   }
 }
@@ -1989,13 +2326,62 @@ $('inputGallery').addEventListener('change', (e) => {
   e.target.value = '';
 });
 
-// ---------- Eventos Editor de 4 esquinas ----------
+// ---------- Eventos Editor de 4 esquinas y encuadre de cédula ----------
+$('btnModeCorners').addEventListener('click', () => setCropSubMode('corners'));
+$('btnModeIdFrame').addEventListener('click', () => setCropSubMode('idframe'));
+
+$('idZoomSlider').addEventListener('input', (e) => {
+  state.idZoom = parseFloat(e.target.value) || 1;
+  $('idZoomLabel').textContent = Math.round(state.idZoom * 100) + '%';
+  drawCropEditor();
+});
+
+$('btnIdCenter').addEventListener('click', () => {
+  state.idZoom = 1;
+  state.idPanX = 0;
+  state.idPanY = 0;
+  $('idZoomSlider').value = '1.0';
+  $('idZoomLabel').textContent = '100%';
+  drawCropEditor();
+});
+
+function rotateCurrentCropSource() {
+  if (!state.cropSourceCanvas) return;
+  const rotated = rotateCanvas90(state.cropSourceCanvas);
+  state.cropSourceCanvas = rotated;
+  if (state.cropCorners) state.cropCorners = rotateCorners90(state.cropCorners);
+  if (state.cropTarget === 'single') {
+    state.singleSourceCanvas = rotated;
+    state.singleCorners = state.cropCorners ? state.cropCorners.map((p) => ({ x: p.x, y: p.y })) : fullImageCorners();
+  } else if (state.cropTarget === 'cedulaFront') {
+    state.cedulaFrontRaw = rotated;
+  } else if (state.cropTarget === 'cedulaBack') {
+    state.cedulaBackRaw = rotated;
+  }
+  state.idPanX = 0;
+  state.idPanY = 0;
+  drawCropEditor();
+}
+
+$('btnCropRotate').addEventListener('click', rotateCurrentCropSource);
+$('btnIdRotate').addEventListener('click', rotateCurrentCropSource);
+
 const cropCv = $('cropCanvas');
 cropCv.addEventListener('pointerdown', (e) => {
-  if (!state.cropMode || !state.cropCorners) return;
+  if (!state.cropMode) return;
   const pt = getCanvasNormPoint(e);
+
+  if (state.cropSubMode === 'idframe') {
+    state.idDragging = true;
+    state.idDragStartX = pt.x - state.idPanX;
+    state.idDragStartY = pt.y - state.idPanY;
+    try { cropCv.setPointerCapture(e.pointerId); } catch (_) {}
+    return;
+  }
+
+  if (!state.cropCorners) return;
   let best = -1;
-  let bestDist = 0.14; // Radio generoso táctil
+  let bestDist = 0.16; // Radio generoso táctil
   state.cropCorners.forEach((c, idx) => {
     const d = Math.hypot(c.x - pt.x, c.y - pt.y);
     if (d < bestDist) {
@@ -2011,13 +2397,23 @@ cropCv.addEventListener('pointerdown', (e) => {
 });
 
 cropCv.addEventListener('pointermove', (e) => {
-  if (!state.cropMode || state.draggingCorner < 0 || !state.cropCorners) return;
+  if (!state.cropMode) return;
   const pt = getCanvasNormPoint(e);
+
+  if (state.cropSubMode === 'idframe' && state.idDragging) {
+    state.idPanX = Math.max(-0.85, Math.min(0.85, pt.x - state.idDragStartX));
+    state.idPanY = Math.max(-0.85, Math.min(0.85, pt.y - state.idDragStartY));
+    drawCropEditor();
+    return;
+  }
+
+  if (state.draggingCorner < 0 || !state.cropCorners) return;
   state.cropCorners[state.draggingCorner] = pt;
   drawCropEditor();
 });
 
 function stopCornerDrag(e) {
+  state.idDragging = false;
   if (state.draggingCorner >= 0) {
     state.draggingCorner = -1;
     try { if (e && e.pointerId != null) cropCv.releasePointerCapture(e.pointerId); } catch (_) {}
@@ -2027,15 +2423,22 @@ function stopCornerDrag(e) {
 cropCv.addEventListener('pointerup', stopCornerDrag);
 cropCv.addEventListener('pointercancel', stopCornerDrag);
 
-$('btnAutoCorners').addEventListener('click', () => {
+$('btnAutoCorners').addEventListener('click', async () => {
   if (!state.cropSourceCanvas) return;
-  state.cropCorners = detectDocumentCorners(state.cropSourceCanvas);
+  setScanOverlay(true, 'Analizando documento...');
+  const res = await detectDocumentCornersAsync(state.cropSourceCanvas);
+  setScanOverlay(false);
+  state.cropCorners = res.corners;
   drawCropEditor();
-  showToast('Bordes detectados nuevamente');
+  if (res.confident) {
+    showToast('Bordes detectados con alta confianza');
+  } else {
+    showToast('Ajusta las esquinas si quieres recortar');
+  }
 });
 
 $('btnFullCorners').addEventListener('click', () => {
-  state.cropCorners = defaultInsetCorners(0);
+  state.cropCorners = fullImageCorners();
   drawCropEditor();
 });
 
@@ -2046,20 +2449,27 @@ $('btnCancelCrop').addEventListener('click', () => {
 
 $('btnApplyCrop').addEventListener('click', () => {
   const src = state.cropSourceCanvas;
-  const corners = state.cropCorners;
-  if (!src || !corners) return;
+  if (!src) return;
 
-  if (!isConvexQuad(corners)) {
-    showToast('Asegúrate de que las 4 esquinas no se crucen entre sí.', true);
-    return;
+  let warped;
+  if (state.cropSubMode === 'idframe') {
+    warped = captureIdFrameCanvas();
+  } else {
+    const corners = state.cropCorners;
+    if (!corners) return;
+    const ordered = orderCorners(corners);
+    if (!isConvexQuad(ordered)) {
+      showToast('Asegúrate de que las 4 esquinas no se crucen entre sí.', true);
+      return;
+    }
+    warped = warpPerspective(src, ordered, CONFIG.MAX_UPLOAD_DIM);
+    state.cropCorners = ordered;
   }
-
-  const warped = warpPerspective(src, corners, CONFIG.MAX_UPLOAD_DIM);
 
   if (state.cropTarget === 'cedulaFront') {
     state.cedulaFront = warped;
-    state.cedulaFrontCorners = corners.map((p) => ({ x: p.x, y: p.y }));
-    const thumb = warped.toDataURL('image/jpeg', 0.7);
+    state.cedulaFrontCorners = state.cropCorners ? state.cropCorners.map((p) => ({ x: p.x, y: p.y })) : fullImageCorners();
+    const thumb = warped.toDataURL('image/jpeg', 0.72);
     $('slotFront').classList.add('filled');
     $('slotFront').innerHTML = `<img src="${thumb}" alt="Frente"><span>Frente ✓</span>`;
     $('cedulaHint').innerHTML = 'Paso 2 de 2: ahora toma la foto del <strong>reverso</strong> de la cédula.';
@@ -2072,8 +2482,8 @@ $('btnApplyCrop').addEventListener('click', () => {
 
   if (state.cropTarget === 'cedulaBack') {
     state.cedulaBack = warped;
-    state.cedulaBackCorners = corners.map((p) => ({ x: p.x, y: p.y }));
-    const thumb = warped.toDataURL('image/jpeg', 0.7);
+    state.cedulaBackCorners = state.cropCorners ? state.cropCorners.map((p) => ({ x: p.x, y: p.y })) : fullImageCorners();
+    const thumb = warped.toDataURL('image/jpeg', 0.72);
     $('slotBack').classList.add('filled');
     $('slotBack').innerHTML = `<img src="${thumb}" alt="Reverso"><span>Reverso ✓</span>`;
     state.kind = 'imagen';
@@ -2086,7 +2496,7 @@ $('btnApplyCrop').addEventListener('click', () => {
     $('multiThumbStrip').classList.add('hidden');
     $('btnAdjustCrop').classList.add('hidden');
     $('step2Title').textContent = 'Cédula al 150% lista';
-    $('step2Sub').textContent = 'Ambas caras quedaron recortadas, enderezadas y centradas en hoja Carta.';
+    $('step2Sub').textContent = 'Vista previa exacta en hoja Carta vertical (Frente arriba, Reverso abajo).';
     closeCropEditor();
     updateFilterChips();
     setStep('step2');
@@ -2095,7 +2505,7 @@ $('btnApplyCrop').addEventListener('click', () => {
   }
 
   // Documento normal de 1 foto
-  state.singleCorners = corners.map((p) => ({ x: p.x, y: p.y }));
+  state.singleCorners = state.cropCorners.map((p) => ({ x: p.x, y: p.y }));
   state.baseCanvas = warped;
   state.rotation = 0;
   closeCropEditor();
