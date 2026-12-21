@@ -822,6 +822,151 @@
     border-radius: 999px;
     cursor: pointer;
   }
+  /* Visor de cámara en vivo (getUserMedia) a pantalla completa */
+  .cam-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    background: #000;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .cam-video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background: #000;
+  }
+  .cam-mask-wrap {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    padding: 0 20px;
+  }
+  .cam-guide-frame {
+    position: relative;
+    width: min(90vw, 480px);
+    max-height: 52dvh;
+    aspect-ratio: 85.6 / 54;
+    border-radius: 16px;
+    border: 2.5px solid #00E5FF;
+    box-shadow: 0 0 0 9999px rgba(6, 12, 24, 0.64), 0 0 22px rgba(0, 229, 255, 0.28);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .cam-guide-frame svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    opacity: 0.85;
+  }
+  .cam-guide-caption {
+    position: relative;
+    z-index: 2;
+    margin-top: 14px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: rgba(11, 21, 38, 0.82);
+    border: 1px solid rgba(212, 168, 67, 0.5);
+    color: #F2D07B;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-align: center;
+    max-width: 90vw;
+  }
+  .cam-topbar {
+    position: relative;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: calc(12px + env(safe-area-inset-top)) 14px 10px;
+    background: linear-gradient(180deg, rgba(6, 12, 24, 0.82) 0%, transparent 100%);
+  }
+  .cam-title {
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: #FFFFFF;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.6);
+  }
+  .cam-actions-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .cam-pill-btn {
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: rgba(11, 21, 38, 0.72);
+    color: #fff;
+    border-radius: 999px;
+    padding: 7px 12px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .cam-pill-btn.active {
+    border-color: var(--gold);
+    color: var(--gold);
+    background: rgba(212, 168, 67, 0.22);
+  }
+  .cam-icon-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    background: rgba(11, 21, 38, 0.72);
+    color: #fff;
+    font-size: 1.15rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .cam-bottombar {
+    position: relative;
+    z-index: 5;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 18px calc(18px + env(safe-area-inset-bottom));
+    background: linear-gradient(0deg, rgba(6, 12, 24, 0.88) 0%, transparent 100%);
+  }
+  .cam-shutter {
+    width: 74px;
+    height: 74px;
+    border-radius: 50%;
+    border: 4px solid #FFFFFF;
+    background: linear-gradient(135deg, #00E5FF 0%, #00B8D9 100%);
+    box-shadow: 0 0 24px rgba(0, 229, 255, 0.45);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #061221;
+    font-size: 0.72rem;
+    font-weight: 900;
+    letter-spacing: 0.3px;
+    transition: transform 0.1s ease;
+  }
+  .cam-shutter:active { transform: scale(0.92); }
 </style>
 </head>
 <body>
@@ -881,6 +1026,7 @@
   <input id="inputGallery" type="file" accept="image/*,application/pdf,.pdf" multiple class="hidden">
   <input id="inputCedulaFront" type="file" accept="image/*" capture="environment" class="hidden">
   <input id="inputCedulaBack" type="file" accept="image/*" capture="environment" class="hidden">
+  <input id="inputCedulaGallery" type="file" accept="image/*" class="hidden">
 
   <!-- PASO 1: ELIGE -->
   <section id="step1" class="card">
@@ -1135,6 +1281,34 @@
 </div>
 
 <div id="toast" class="toast hidden" role="status"></div>
+
+<!-- Visor de cámara en vivo integrado dentro de la página para Cédula -->
+<div id="cameraModal" class="cam-modal hidden" role="dialog" aria-modal="true" aria-label="Cámara para cédula">
+  <video id="camVideo" class="cam-video" autoplay playsinline muted></video>
+  <div class="cam-mask-wrap">
+    <div id="camGuideFrame" class="cam-guide-frame">
+      <div id="camGuideSvgSlot" style="width:100%;height:100%;"></div>
+    </div>
+    <div id="camGuideCaption" class="cam-guide-caption">Ubica el frente de la cédula dentro del marco</div>
+  </div>
+  <div class="cam-topbar">
+    <button type="button" class="cam-icon-btn" id="btnCamClose" aria-label="Cerrar cámara">✕</button>
+    <div class="cam-title" id="camTitle">Foto del Frente</div>
+    <div class="cam-actions-top">
+      <button type="button" class="cam-pill-btn" id="btnCamToggleGuide">Guía</button>
+      <button type="button" class="cam-pill-btn hidden" id="btnCamTorch" aria-label="Linterna">🔦</button>
+    </div>
+  </div>
+  <div class="cam-bottombar">
+    <div style="display:flex;justify-content:flex-start;">
+      <button type="button" class="cam-pill-btn" id="btnCamGallery">Galería</button>
+    </div>
+    <button type="button" class="cam-shutter" id="btnCamCapture">CAPTURAR</button>
+    <div style="display:flex;justify-content:flex-end;">
+      <button type="button" class="cam-pill-btn" id="btnCamCancel">← Atrás</button>
+    </div>
+  </div>
+</div>
 
 <script>
 // ============================================================================
@@ -2475,9 +2649,204 @@ $('btnCedula').addEventListener('click', () => {
   setStep('stepCedula');
 });
 
+// ---------- Visor de cámara en vivo (getUserMedia) con marco guía 85.6:54 ----------
+let camStream = null;
+let camTargetSide = 'front'; // 'front' | 'back'
+let camTorchOn = false;
+
+function stopLiveCamera() {
+  if (camStream) {
+    try {
+      camStream.getTracks().forEach((t) => {
+        try { t.stop(); } catch (_) {}
+      });
+    } catch (_) {}
+    camStream = null;
+  }
+  camTorchOn = false;
+  const v = $('camVideo');
+  if (v) v.srcObject = null;
+  const torchBtn = $('btnCamTorch');
+  if (torchBtn) {
+    torchBtn.classList.add('hidden');
+    torchBtn.classList.remove('active');
+  }
+  const modal = $('cameraModal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function updateCamGuideOverlay() {
+  const isBack = camTargetSide === 'back';
+  $('camTitle').textContent = isBack ? 'Foto del Reverso' : 'Foto del Frente';
+  $('camGuideSvgSlot').innerHTML = state.showIdGuide ? buildIdGuideSvg(isBack ? 'back' : 'front') : '';
+  $('btnCamToggleGuide').textContent = state.showIdGuide ? 'Ocultar guía' : 'Mostrar guía';
+  $('camGuideCaption').textContent = isBack
+    ? 'Gira la cédula como una página para que ambas caras queden derechas'
+    : 'Ubica el frente de la cédula dentro del marco';
+}
+
+async function openLiveCamera(side) {
+  camTargetSide = side === 'back' ? 'back' : 'front';
+  const fallbackInput = camTargetSide === 'back' ? $('inputCedulaBack') : $('inputCedulaFront');
+
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+    showToast('Tu navegador no permite cámara en vivo. Abriendo cámara del celular...');
+    fallbackInput.click();
+    return;
+  }
+
+  try {
+    stopLiveCamera();
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 }
+      },
+      audio: false
+    });
+    camStream = stream;
+    const video = $('camVideo');
+    video.srcObject = stream;
+    updateCamGuideOverlay();
+    $('cameraModal').classList.remove('hidden');
+    await video.play().catch(() => {});
+
+    // Mostrar botón de linterna solo si la cámara soporta torch
+    const track = stream.getVideoTracks()[0];
+    if (track && typeof track.getCapabilities === 'function') {
+      const caps = track.getCapabilities();
+      if (caps && caps.torch) {
+        $('btnCamTorch').classList.remove('hidden');
+      }
+    }
+  } catch (err) {
+    stopLiveCamera();
+    showToast('No se pudo abrir la cámara en vivo. Abriendo cámara del celular...');
+    fallbackInput.click();
+  }
+}
+
+function captureFromLiveCamera() {
+  const video = $('camVideo');
+  const frameEl = $('camGuideFrame');
+  if (!video || !video.videoWidth || !video.videoHeight) {
+    showToast('Espera un instante a que la cámara enfoque.', true);
+    return;
+  }
+
+  // Mapeo exacto entre coordenadas de pantalla y píxeles del video bajo object-fit: cover
+  const vRect = video.getBoundingClientRect();
+  const fRect = frameEl.getBoundingClientRect();
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+
+  const coverScale = Math.max(vRect.width / vw, vRect.height / vh);
+  const drawW = vw * coverScale;
+  const drawH = vh * coverScale;
+  const offX = (vRect.width - drawW) / 2;
+  const offY = (vRect.height - drawH) / 2;
+
+  let sx = (fRect.left - vRect.left - offX) / coverScale;
+  let sy = (fRect.top - vRect.top - offY) / coverScale;
+  let sw = fRect.width / coverScale;
+  let sh = fRect.height / coverScale;
+
+  // Añadir margen ~6% alrededor para que OpenCV afine los bordes sin cortar la cédula
+  const padX = sw * 0.06;
+  const padY = sh * 0.06;
+  sx = Math.max(0, sx - padX);
+  sy = Math.max(0, sy - padY);
+  sw = Math.min(vw - sx, sw + padX * 2);
+  sh = Math.min(vh - sy, sh + padY * 2);
+
+  const dims = scaleDimensions(Math.max(1, Math.round(sw)), Math.max(1, Math.round(sh)), CONFIG.MAX_UPLOAD_DIM);
+  const raw = createCanvas(dims.w, dims.h);
+  const ctx = raw.getContext('2d');
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, raw.width, raw.height);
+  ctx.drawImage(video, sx, sy, sw, sh, 0, 0, raw.width, raw.height);
+
+  const side = camTargetSide;
+  stopLiveCamera();
+  processCedulaCapturedCanvas(side, raw);
+}
+
+async function processCedulaCapturedCanvas(side, raw) {
+  const isBack = side === 'back';
+  state.kind = 'imagen';
+  state.esCedula = true;
+  if (isBack) state.cedulaBackRaw = raw;
+  else state.cedulaFrontRaw = raw;
+
+  $('imageEditorArea').classList.remove('hidden');
+  $('pdfEditorArea').classList.add('hidden');
+  $('step2Title').textContent = isBack ? 'Ajustar reverso de cédula' : 'Ajustar frente de cédula';
+  $('step2Sub').textContent = isBack
+    ? 'Usa 4 esquinas o el rectángulo guía horizontal para no cortar el código de barras.'
+    : 'Usa 4 esquinas o el rectángulo guía horizontal para no cortar nada.';
+  const target = isBack ? 'cedulaBack' : 'cedulaFront';
+  const applyLbl = isBack ? 'Usar este reverso ✓' : 'Usar este frente ✓';
+  openCropEditor(raw, fullImageCorners(), target, isBack ? 'Analizando reverso de la cédula...' : 'Analizando frente de la cédula...', applyLbl, 'corners');
+  setStep('step2');
+  setScanOverlay(true, 'Encuadrando...');
+  const res = await detectDocumentCornersAsync(raw);
+  setScanOverlay(false);
+  if (isBack) state.cedulaBackCorners = res.corners;
+  else state.cedulaFrontCorners = res.corners;
+  state.cropCorners = res.corners.map((p) => ({ x: p.x, y: p.y }));
+  if (res.confident) {
+    $('cropTip').textContent = 'Bordes detectados. Revisa las 4 esquinas o usa «Encuadrar cédula».';
+  } else {
+    $('cropTip').textContent = 'Ajusta las esquinas si quieres recortar, o usa «Encuadrar cédula».';
+    setCropSubMode('idframe');
+  }
+  drawCropEditor();
+}
+
+$('btnCamClose').addEventListener('click', stopLiveCamera);
+$('btnCamCancel').addEventListener('click', stopLiveCamera);
+$('btnCamCapture').addEventListener('click', captureFromLiveCamera);
+$('btnCamToggleGuide').addEventListener('click', () => {
+  state.showIdGuide = !state.showIdGuide;
+  updateCamGuideOverlay();
+  updateGuideVisibility();
+});
+$('btnCamGallery').addEventListener('click', () => {
+  stopLiveCamera();
+  $('inputCedulaGallery').click();
+});
+$('btnCamTorch').addEventListener('click', async () => {
+  if (!camStream) return;
+  const track = camStream.getVideoTracks()[0];
+  if (!track) return;
+  try {
+    camTorchOn = !camTorchOn;
+    await track.applyConstraints({ advanced: [{ torch: camTorchOn }] });
+    $('btnCamTorch').classList.toggle('active', camTorchOn);
+  } catch (_) {}
+});
+window.addEventListener('pagehide', stopLiveCamera);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && camStream) stopLiveCamera();
+});
+
 $('btnCedulaBackStep1').addEventListener('click', () => setStep('step1'));
-$('btnCaptureFront').addEventListener('click', () => $('inputCedulaFront').click());
-$('btnCaptureBack').addEventListener('click', () => $('inputCedulaBack').click());
+$('btnCaptureFront').addEventListener('click', () => openLiveCamera('front'));
+$('btnCaptureBack').addEventListener('click', () => openLiveCamera('back'));
+
+$('inputCedulaGallery').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const img = await fileToImage(file);
+    const raw = imageToCanvas(img, CONFIG.MAX_UPLOAD_DIM);
+    processCedulaCapturedCanvas(camTargetSide, raw);
+  } catch (err) {
+    showToast('No se pudo cargar la imagen seleccionada.', true);
+  }
+});
 
 $('inputCedulaFront').addEventListener('change', async (e) => {
   const file = e.target.files[0];
@@ -2485,28 +2854,8 @@ $('inputCedulaFront').addEventListener('change', async (e) => {
   if (!file) return;
   try {
     const img = await fileToImage(file);
-    let raw = imageToCanvas(img, CONFIG.MAX_UPLOAD_DIM);
-    state.cedulaFrontRaw = raw;
-    state.kind = 'imagen';
-    state.esCedula = true;
-    $('imageEditorArea').classList.remove('hidden');
-    $('pdfEditorArea').classList.add('hidden');
-    $('step2Title').textContent = 'Ajustar frente de cédula';
-    $('step2Sub').textContent = 'Usa 4 esquinas o el rectángulo guía horizontal para no cortar nada.';
-    openCropEditor(raw, fullImageCorners(), 'cedulaFront', 'Analizando frente de la cédula...', 'Usar este frente ✓', 'corners');
-    setStep('step2');
-    setScanOverlay(true, 'Analizando documento...');
-    const res = await detectDocumentCornersAsync(raw);
-    setScanOverlay(false);
-    state.cedulaFrontCorners = res.corners;
-    state.cropCorners = res.corners.map((p) => ({ x: p.x, y: p.y }));
-    if (res.confident) {
-      $('cropTip').textContent = 'Bordes detectados. Revisa las 4 esquinas o usa «Encuadrar cédula».';
-    } else {
-      $('cropTip').textContent = 'Ajusta las esquinas si quieres recortar, o usa «Encuadrar cédula».';
-      setCropSubMode('idframe');
-    }
-    drawCropEditor();
+    const raw = imageToCanvas(img, CONFIG.MAX_UPLOAD_DIM);
+    processCedulaCapturedCanvas('front', raw);
   } catch (err) {
     setScanOverlay(false);
     showToast('No se pudo cargar la foto del frente.', true);
@@ -2519,28 +2868,8 @@ $('inputCedulaBack').addEventListener('change', async (e) => {
   if (!file) return;
   try {
     const img = await fileToImage(file);
-    let raw = imageToCanvas(img, CONFIG.MAX_UPLOAD_DIM);
-    state.cedulaBackRaw = raw;
-    state.kind = 'imagen';
-    state.esCedula = true;
-    $('imageEditorArea').classList.remove('hidden');
-    $('pdfEditorArea').classList.add('hidden');
-    $('step2Title').textContent = 'Ajustar reverso de cédula';
-    $('step2Sub').textContent = 'Usa 4 esquinas o el rectángulo guía horizontal para no cortar el código de barras.';
-    openCropEditor(raw, fullImageCorners(), 'cedulaBack', 'Analizando reverso de la cédula...', 'Usar este reverso ✓', 'corners');
-    setStep('step2');
-    setScanOverlay(true, 'Analizando documento...');
-    const res = await detectDocumentCornersAsync(raw);
-    setScanOverlay(false);
-    state.cedulaBackCorners = res.corners;
-    state.cropCorners = res.corners.map((p) => ({ x: p.x, y: p.y }));
-    if (res.confident) {
-      $('cropTip').textContent = 'Bordes detectados. Revisa las 4 esquinas o usa «Encuadrar cédula».';
-    } else {
-      $('cropTip').textContent = 'Ajusta las esquinas si quieres recortar, o usa «Encuadrar cédula».';
-      setCropSubMode('idframe');
-    }
-    drawCropEditor();
+    const raw = imageToCanvas(img, CONFIG.MAX_UPLOAD_DIM);
+    processCedulaCapturedCanvas('back', raw);
   } catch (err) {
     setScanOverlay(false);
     showToast('No se pudo cargar la foto del reverso.', true);
@@ -3020,8 +3349,8 @@ $('btnFlipBack180').addEventListener('click', () => {
   renderPreview();
   showToast('Reverso volteado 180°');
 });
-$('btnRetakeFront').addEventListener('click', () => $('inputCedulaFront').click());
-$('btnRetakeBack').addEventListener('click', () => $('inputCedulaBack').click());
+$('btnRetakeFront').addEventListener('click', () => openLiveCamera('front'));
+$('btnRetakeBack').addEventListener('click', () => openLiveCamera('back'));
 $('btnSwapFaces').addEventListener('click', () => {
   if (!state.cedulaFront || !state.cedulaBack) return;
   const tmp = state.cedulaFront;
