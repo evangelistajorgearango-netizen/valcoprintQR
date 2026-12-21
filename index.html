@@ -737,6 +737,91 @@
   .full-ghost {
     width: 100%;
   }
+  .scale-selector {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 0 0 12px;
+  }
+  .scale-btn {
+    padding: 10px 8px;
+    border-radius: 11px;
+    border: 1px solid var(--border-soft);
+    background: rgba(11, 21, 38, 0.72);
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    font-weight: 800;
+    cursor: pointer;
+    text-align: center;
+    line-height: 1.25;
+  }
+  .scale-btn small {
+    display: block;
+    font-size: 0.68rem;
+    font-weight: 600;
+    opacity: 0.85;
+    margin-top: 2px;
+  }
+  .scale-btn.active {
+    border-color: var(--gold);
+    background: var(--gold-dim);
+    color: var(--gold);
+  }
+  .id-guide-box {
+    position: relative;
+    margin: 0 auto 12px;
+    width: 100%;
+    max-width: 340px;
+    aspect-ratio: 85.6 / 54;
+    border-radius: 14px;
+    border: 2px dashed rgba(0, 229, 255, 0.6);
+    background: rgba(0, 229, 255, 0.05);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .id-guide-box svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .id-guide-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .id-guide-overlay svg {
+    width: 88%;
+    max-height: 78%;
+    aspect-ratio: 85.6 / 54;
+    opacity: 0.78;
+  }
+  .guide-note {
+    font-size: 0.75rem;
+    color: var(--gold);
+    text-align: center;
+    margin: -4px 0 10px;
+    line-height: 1.35;
+  }
+  .guide-toggle-row {
+    display: flex;
+    justify-content: flex-end;
+    margin: -2px 0 8px;
+  }
+  .guide-toggle-btn {
+    border: 1px solid var(--border-soft);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
 </style>
 </head>
 <body>
@@ -834,10 +919,22 @@
     </div>
   </section>
 
-  <!-- ASISTENTE CÉDULA AL 150% -->
+  <!-- ASISTENTE CÉDULA -->
   <section id="stepCedula" class="card hidden">
-    <h2>Cédula al 150%</h2>
+    <h2 id="cedulaStepTitle">Cédula al 150%</h2>
     <p class="sub" id="cedulaHint">Paso 1 de 2: toma la foto del <strong>frente</strong> de la cédula sobre un fondo liso y con buena luz.</p>
+
+    <div class="scale-selector" role="group" aria-label="Tamaño de impresión de la cédula">
+      <button type="button" class="scale-btn" data-cedula-scale="1.0">Tamaño real 100%<small>85.6 × 54 mm</small></button>
+      <button type="button" class="scale-btn active" data-cedula-scale="1.5">Ampliada 150%<small>128.4 × 81 mm</small></button>
+    </div>
+
+    <div class="guide-toggle-row">
+      <button type="button" class="guide-toggle-btn" id="btnToggleGuideStep">Ocultar guía</button>
+    </div>
+    <div id="stepCedulaGuide" class="id-guide-box" aria-hidden="true"></div>
+    <p id="stepCedulaGuideNote" class="guide-note hidden">Gira la cédula como una página para que ambas caras queden derechas.</p>
+
     <div class="cedula-progress">
       <div class="cedula-slot" id="slotFront">
         <span id="slotFrontLabel">1. Frente</span>
@@ -849,7 +946,7 @@
     <div class="btn-stack">
       <button type="button" class="primary-btn gold-btn" id="btnCaptureFront">Foto del frente</button>
       <button type="button" class="primary-btn gold-btn hidden" id="btnCaptureBack">Foto del reverso</button>
-      <button type="button" class="ghost-btn" id="btnCedulaBackStep1">Volver</button>
+      <button type="button" class="ghost-btn" id="btnCedulaBackStep1">← Atrás</button>
     </div>
   </section>
 
@@ -870,11 +967,16 @@
         <p class="crop-tip" id="cropTip">Arrastra las 4 esquinas cian para encerrar solo el documento (sin fondo).</p>
         <div class="crop-stage" id="cropStage">
           <canvas id="cropCanvas"></canvas>
+          <div id="idGuideOverlay" class="id-guide-overlay hidden" aria-hidden="true"></div>
           <div id="scanOverlay" class="processing-overlay hidden">
             <div class="spinner"></div>
             <span id="scanOverlayText">Analizando documento...</span>
           </div>
         </div>
+        <div id="cropGuideToggleRow" class="guide-toggle-row hidden">
+          <button type="button" class="guide-toggle-btn" id="btnToggleGuideCrop">Ocultar guía</button>
+        </div>
+        <p id="cropGuideNote" class="guide-note hidden">Gira la cédula como una página para que ambas caras queden derechas.</p>
         <div id="idZoomRow" class="id-zoom-row hidden">
           <span>Zoom</span>
           <input type="range" id="idZoomSlider" min="0.6" max="3.0" step="0.02" value="1.0">
@@ -885,8 +987,9 @@
           <button type="button" class="ghost-btn" id="btnCropRotate">↻ Girar 90°</button>
           <button type="button" class="ghost-btn" id="btnFullCorners">Foto completa</button>
         </div>
-        <div class="tool-row hidden" id="cropToolsIdFrame">
+        <div class="tool-row-3 hidden" id="cropToolsIdFrame">
           <button type="button" class="ghost-btn" id="btnIdRotate">↻ Girar 90°</button>
+          <button type="button" class="ghost-btn" id="btnIdFlip180">⇅ Voltear 180°</button>
           <button type="button" class="ghost-btn" id="btnIdCenter">Centrar foto</button>
         </div>
         <div class="btn-stack" style="margin-bottom:10px;">
@@ -898,13 +1001,17 @@
       <!-- Vista previa procesada -->
       <div id="normalPreviewArea">
         <div id="letterPreviewBadgeWrap" class="center-row hidden">
-          <span class="letter-badge">Hoja Carta vertical · Frente arriba + Reverso abajo al 150% exacto</span>
+          <span class="letter-badge" id="letterPreviewBadge">Hoja Carta vertical · Frente arriba + Reverso abajo al 150% exacto</span>
+        </div>
+        <div id="previewScaleSelector" class="scale-selector hidden" role="group" aria-label="Tamaño de impresión de la cédula">
+          <button type="button" class="scale-btn" data-cedula-scale="1.0">Tamaño real 100%<small>85.6 × 54 mm</small></button>
+          <button type="button" class="scale-btn active" data-cedula-scale="1.5">Ampliada 150%<small>128.4 × 81 mm</small></button>
         </div>
         <div class="preview-box">
           <canvas id="previewCanvas"></canvas>
           <div id="procOverlay" class="processing-overlay hidden">
             <div class="spinner"></div>
-            <span>Mejorando imagen...</span>
+            <span id="procOverlayText">Aplicando filtro...</span>
           </div>
         </div>
 
@@ -925,6 +1032,10 @@
         </div>
 
         <div id="cedulaFixArea" class="hidden">
+          <div class="cedula-fix-row">
+            <button type="button" class="ghost-btn" id="btnFlipFront180">⇅ Voltear frente 180°</button>
+            <button type="button" class="ghost-btn" id="btnFlipBack180">⇅ Voltear reverso 180°</button>
+          </div>
           <div class="cedula-fix-row">
             <button type="button" class="ghost-btn" id="btnRetakeFront">Repetir frente</button>
             <button type="button" class="ghost-btn" id="btnRetakeBack">Repetir reverso</button>
@@ -1034,8 +1145,8 @@ const CONFIG = {
   SUPABASE_ANON_KEY: 'sb_publishable_650XvpQZox93JUr2uE27hw_LP4oeOoC',
   TIENDA_DEFAULT_SLUG: 'papeleria-el-sol',
   BUCKET: 'valcoprint-archivos',
-  MAX_UPLOAD_DIM: 2000,
-  JPEG_QUALITY: 0.85,
+  MAX_UPLOAD_DIM: 1500,
+  JPEG_QUALITY: 0.82,
   MAX_FILE_BYTES: 15 * 1024 * 1024
 };
 
@@ -1089,6 +1200,10 @@ const state = {
   idDragStartX: 0,
   idDragStartY: 0,
   roundedCorners: false,
+  cedulaScale: 1.5, // 1.0 = Tamaño real 100% (85.6×54mm), 1.5 = Ampliada 150% (128.4×81mm)
+  showIdGuide: true,
+  baseVersion: 0,
+  filterCache: new Map(),
   pollTimer: null,
   activeJobId: null
 };
@@ -1372,7 +1487,7 @@ function isValidDocumentQuad(pts) {
 // Detección REAL con OpenCV.js: cvtColor -> GaussianBlur -> Canny -> findContours -> approxPolyDP
 function detectWithOpenCV(srcCanvas) {
   const cv = window.cv;
-  const maxSide = 520;
+  const maxSide = 760; // Copia temporal <= 800 px para máxima velocidad en celular
   const sw = srcCanvas.width;
   const sh = srcCanvas.height;
   const scale = Math.min(1, maxSide / Math.max(sw, sh));
@@ -1502,6 +1617,102 @@ function rotateCanvas90(srcCanvas) {
 function rotateCorners90(corners) {
   // (x, y) -> (1 - y, x) y reordenar [TL, TR, BR, BL]
   return orderCorners(corners.map((p) => ({ x: 1 - p.y, y: p.x })));
+}
+
+function rotateCanvas180(srcCanvas) {
+  const out = createCanvas(srcCanvas.width, srcCanvas.height);
+  const ctx = out.getContext('2d');
+  ctx.translate(out.width / 2, out.height / 2);
+  ctx.rotate(Math.PI);
+  ctx.drawImage(srcCanvas, -srcCanvas.width / 2, -srcCanvas.height / 2);
+  return out;
+}
+
+// Caché en memoria de filtros (Tal cual / Color limpio / Fotocopia B/N) para cambios instantáneos
+function setBaseCanvas(canvas) {
+  state.baseCanvas = canvas;
+  state.baseVersion++;
+  state.filterCache.clear();
+}
+
+// Guía visual translúcida SVG (85.6:54, esquinas redondeadas) — NUNCA se dibuja en el archivo final
+function buildIdGuideSvg(side) {
+  const isBack = side === 'back';
+  if (!isBack) {
+    return `<svg viewBox="0 0 342 216" xmlns="http://www.w3.org/2000/svg" fill="none">
+      <rect x="4" y="4" width="334" height="208" rx="14" stroke="#00E5FF" stroke-width="3" stroke-dasharray="10 7" fill="rgba(11,21,38,0.18)"/>
+      <rect x="20" y="34" width="94" height="118" rx="8" stroke="#D4A843" stroke-width="2.5" fill="rgba(212,168,67,0.10)"/>
+      <circle cx="67" cy="76" r="21" stroke="#D4A843" stroke-width="2.2" fill="rgba(212,168,67,0.14)"/>
+      <path d="M35 140 C35 116 99 116 99 140" stroke="#D4A843" stroke-width="2.2" fill="rgba(212,168,67,0.12)"/>
+      <rect x="132" y="38" width="184" height="14" rx="5" fill="rgba(0,229,255,0.22)"/>
+      <rect x="132" y="66" width="150" height="11" rx="4" fill="rgba(255,255,255,0.22)"/>
+      <rect x="132" y="88" width="166" height="11" rx="4" fill="rgba(255,255,255,0.20)"/>
+      <rect x="132" y="110" width="128" height="11" rx="4" fill="rgba(255,255,255,0.18)"/>
+      <rect x="132" y="138" width="110" height="12" rx="4" fill="rgba(212,168,67,0.26)"/>
+      <text x="171" y="192" text-anchor="middle" font-size="13" font-weight="700" fill="#E8F4FF">FRENTE · Foto a la izquierda</text>
+    </svg>`;
+  }
+  return `<svg viewBox="0 0 342 216" xmlns="http://www.w3.org/2000/svg" fill="none">
+    <rect x="4" y="4" width="334" height="208" rx="14" stroke="#00E5FF" stroke-width="3" stroke-dasharray="10 7" fill="rgba(11,21,38,0.18)"/>
+    <rect x="22" y="28" width="76" height="96" rx="10" stroke="#D4A843" stroke-width="2.4" fill="rgba(212,168,67,0.10)"/>
+    <ellipse cx="60" cy="76" rx="20" ry="29" stroke="#D4A843" stroke-width="1.8" stroke-dasharray="4 3"/>
+    <ellipse cx="60" cy="76" rx="11" ry="17" stroke="#D4A843" stroke-width="1.8" stroke-dasharray="4 3"/>
+    <text x="60" y="114" text-anchor="middle" font-size="10" font-weight="700" fill="#F2D07B">HUELLA</text>
+    <rect x="118" y="34" width="198" height="12" rx="4" fill="rgba(255,255,255,0.20)"/>
+    <rect x="118" y="56" width="170" height="12" rx="4" fill="rgba(255,255,255,0.18)"/>
+    <rect x="118" y="78" width="144" height="12" rx="4" fill="rgba(255,255,255,0.16)"/>
+    <rect x="22" y="138" width="298" height="44" rx="6" stroke="#00E5FF" stroke-width="2" fill="rgba(0,229,255,0.10)"/>
+    <g stroke="rgba(255,255,255,0.45)" stroke-width="2.2">
+      <line x1="34" y1="146" x2="34" y2="174"/><line x1="42" y1="146" x2="42" y2="174"/>
+      <line x1="52" y1="146" x2="52" y2="174"/><line x1="60" y1="146" x2="60" y2="174"/>
+      <line x1="72" y1="146" x2="72" y2="174"/><line x1="84" y1="146" x2="84" y2="174"/>
+      <line x1="94" y1="146" x2="94" y2="174"/><line x1="108" y1="146" x2="108" y2="174"/>
+      <line x1="118" y1="146" x2="118" y2="174"/><line x1="130" y1="146" x2="130" y2="174"/>
+      <line x1="142" y1="146" x2="142" y2="174"/><line x1="156" y1="146" x2="156" y2="174"/>
+      <line x1="168" y1="146" x2="168" y2="174"/><line x1="180" y1="146" x2="180" y2="174"/>
+      <line x1="194" y1="146" x2="194" y2="174"/><line x1="208" y1="146" x2="208" y2="174"/>
+      <line x1="220" y1="146" x2="220" y2="174"/><line x1="234" y1="146" x2="234" y2="174"/>
+      <line x1="246" y1="146" x2="246" y2="174"/><line x1="258" y1="146" x2="258" y2="174"/>
+      <line x1="272" y1="146" x2="272" y2="174"/><line x1="286" y1="146" x2="286" y2="174"/>
+      <line x1="298" y1="146" x2="298" y2="174"/><line x1="308" y1="146" x2="308" y2="174"/>
+    </g>
+    <text x="171" y="202" text-anchor="middle" font-size="12" font-weight="700" fill="#E8F4FF">REVERSO · Huella y código de barras</text>
+  </svg>`;
+}
+
+function updateGuideVisibility() {
+  const show = state.showIdGuide;
+  const label = show ? 'Ocultar guía' : 'Mostrar guía';
+  if ($('btnToggleGuideStep')) $('btnToggleGuideStep').textContent = label;
+  if ($('btnToggleGuideCrop')) $('btnToggleGuideCrop').textContent = label;
+  const onBackStep = Boolean(state.cedulaFront && !state.cedulaBack);
+  $('stepCedulaGuide').classList.toggle('hidden', !show);
+  $('stepCedulaGuideNote').classList.toggle('hidden', !show || !onBackStep);
+  if (show) $('stepCedulaGuide').innerHTML = buildIdGuideSvg(onBackStep ? 'back' : 'front');
+
+  const isIdFrame = state.cropMode && state.cropSubMode === 'idframe';
+  const sideCrop = state.cropTarget === 'cedulaBack' ? 'back' : 'front';
+  $('cropGuideToggleRow').classList.toggle('hidden', !isIdFrame);
+  $('idGuideOverlay').classList.toggle('hidden', !isIdFrame || !show);
+  $('cropGuideNote').classList.toggle('hidden', !isIdFrame || !show || sideCrop !== 'back');
+  if (isIdFrame && show) $('idGuideOverlay').innerHTML = buildIdGuideSvg(sideCrop);
+}
+
+function getCedulaPercentLabel() {
+  return state.cedulaScale <= 1.05 ? '100%' : '150%';
+}
+
+function updateCedulaScaleUI() {
+  const pct = getCedulaPercentLabel();
+  const dims = pct === '100%' ? '85.6 × 54 mm' : '128.4 × 81 mm';
+  document.querySelectorAll('.scale-btn[data-cedula-scale]').forEach((b) => {
+    const val = parseFloat(b.dataset.cedulaScale) || 1.5;
+    b.classList.toggle('active', Math.abs(val - state.cedulaScale) < 0.05);
+  });
+  if ($('cedulaStepTitle')) $('cedulaStepTitle').textContent = `Cédula al ${pct}`;
+  if ($('letterPreviewBadge')) {
+    $('letterPreviewBadge').textContent = `Hoja Carta · Frente arriba + Reverso abajo al ${pct} (${dims})`;
+  }
 }
 
 // Resuelve sistema lineal Ax = b por eliminación gaussiana con pivoteo parcial
@@ -1798,6 +2009,7 @@ function setCropSubMode(subMode) {
   } else {
     $('cropTip').textContent = 'Arrastra las 4 esquinas cian para encerrar solo el documento (sin fondo).';
   }
+  updateGuideVisibility();
   drawCropEditor();
 }
 
@@ -1843,10 +2055,13 @@ function closeCropEditor() {
   $('cropEditorArea').classList.add('hidden');
   $('normalPreviewArea').classList.remove('hidden');
   $('letterPreviewBadgeWrap').classList.toggle('hidden', !state.esCedula);
+  $('previewScaleSelector').classList.toggle('hidden', !state.esCedula);
   $('cedulaFixArea').classList.toggle('hidden', !state.esCedula);
   $('singleCornerRow').classList.toggle('hidden', state.esCedula || !state.singleSourceCanvas);
   $('btnUseThis').classList.remove('hidden');
   $('btnBackTo1').classList.remove('hidden');
+  updateGuideVisibility();
+  updateCedulaScaleUI();
 }
 
 // Compone 1 foto directa o 2..4 fotos en una hoja Carta
@@ -1921,17 +2136,18 @@ function drawRoundedRectPath(ctx, x, y, w, h, radius) {
   ctx.closePath();
 }
 
-// Compone frente y reverso de cédula al 150% en una hoja Carta (215.9 x 279.4 mm)
-// Tarjeta ID estándar: 85.6 x 53.98 mm -> al 150% = 128.4 x 80.97 mm
+// Compone frente y reverso de cédula al 100% o 150% en hoja Carta (215.9 x 279.4 mm)
+// 100%: 85.6 × 54 mm exactos | 150%: 128.4 × 81 mm exactos
 // Radio de esquinas redondeadas real de cédula colombiana: ~3.2 mm sobre 85.6 mm
 function composeCedula150(frontCanvas, backCanvas) {
-  const DPI = 180; // ~1530 x 1980 px (alta nitidez y peso liviano)
+  const DPI = 180; // ~1530 x 1980 px (nítida y liviana en celular)
   const mmToPx = (mm) => (mm / 25.4) * DPI;
   const pageW = Math.round(mmToPx(215.9));
   const pageH = Math.round(mmToPx(279.4));
-  const cardW = Math.round(mmToPx(85.6 * 1.5));
-  const cardH = Math.round(mmToPx(53.98 * 1.5));
-  const gapY = Math.round(mmToPx(24));
+  const scaleFactor = state.cedulaScale <= 1.05 ? 1.0 : 1.5;
+  const cardW = Math.round(mmToPx(85.6 * scaleFactor));
+  const cardH = Math.round(mmToPx(54.0 * scaleFactor));
+  const gapY = Math.round(mmToPx(scaleFactor === 1.0 ? 28 : 24));
 
   const c = createCanvas(pageW, pageH);
   const ctx = c.getContext('2d');
@@ -2146,24 +2362,40 @@ function buildProcessedCanvas(srcCanvas, filter, rotationDeg) {
 
 function renderPreview() {
   if (!state.baseCanvas) return;
+  const cacheKey = `${state.baseVersion}|${state.filter}|${state.rotation}|${state.esCedula ? state.cedulaScale : (state.roundedCorners ? 'r' : 's')}`;
+  const cached = state.filterCache.get(cacheKey);
+  if (cached) {
+    const pv = $('previewCanvas');
+    pv.width = cached.canvas.width;
+    pv.height = cached.canvas.height;
+    pv.getContext('2d').drawImage(cached.canvas, 0, 0);
+    state.finalBlob = cached.blob;
+    $('procOverlay').classList.add('hidden');
+    return;
+  }
+
+  $('procOverlayText').textContent = 'Aplicando filtro...';
   $('procOverlay').classList.remove('hidden');
-  setTimeout(() => {
-    try {
-      const processed = buildProcessedCanvas(state.baseCanvas, state.filter, state.rotation);
-      const pv = $('previewCanvas');
-      pv.width = processed.width;
-      pv.height = processed.height;
-      pv.getContext('2d').drawImage(processed, 0, 0);
-      // Guardar versión comprimida lista para subir por 4G
-      pv.toBlob((blob) => {
-        state.finalBlob = blob;
+  requestAnimationFrame(() => {
+    setTimeout(() => {
+      try {
+        const processed = buildProcessedCanvas(state.baseCanvas, state.filter, state.rotation);
+        const pv = $('previewCanvas');
+        pv.width = processed.width;
+        pv.height = processed.height;
+        pv.getContext('2d').drawImage(processed, 0, 0);
+        // Compresión rápida 0.82 para subir en segundos por 4G/5G
+        pv.toBlob((blob) => {
+          state.finalBlob = blob;
+          state.filterCache.set(cacheKey, { canvas: processed, blob });
+          $('procOverlay').classList.add('hidden');
+        }, 'image/jpeg', CONFIG.JPEG_QUALITY);
+      } catch (e) {
         $('procOverlay').classList.add('hidden');
-      }, 'image/jpeg', CONFIG.JPEG_QUALITY);
-    } catch (e) {
-      $('procOverlay').classList.add('hidden');
-      showToast('Error al procesar la imagen.', true);
-    }
-  }, 25);
+        showToast('Error al procesar la imagen.', true);
+      }
+    }, 0);
+  });
 }
 
 function updateFilterChips() {
@@ -2216,7 +2448,7 @@ function updatePriceUI() {
   const colorTxt = state.modoColor === 'color' ? 'Color' : 'B/N';
   const sizeTxt = state.tamano === 'oficio' ? 'Oficio' : 'Carta';
   const tipoTxt = state.esCedula
-    ? 'Cédula 150%'
+    ? `Cédula ${getCedulaPercentLabel()}`
     : (state.kind === 'pdf' ? `${state.paginas} pág. PDF` : '1 hoja');
   $('priceBreakdown').textContent = `${state.copias} × ${tipoTxt} · ${colorTxt} · ${sizeTxt}`;
 
@@ -2237,6 +2469,9 @@ $('btnCedula').addEventListener('click', () => {
   $('cedulaHint').innerHTML = 'Paso 1 de 2: toma la foto del <strong>frente</strong> de la cédula sobre un fondo liso y con buena luz.';
   $('btnCaptureFront').classList.remove('hidden');
   $('btnCaptureBack').classList.add('hidden');
+  state.roundedCorners = false;
+  updateCedulaScaleUI();
+  updateGuideVisibility();
   setStep('stepCedula');
 });
 
@@ -2338,19 +2573,20 @@ async function handleImageFiles(files) {
       $('multiThumbStrip').classList.add('hidden');
       $('btnAdjustCrop').classList.remove('hidden');
       $('step2Title').textContent = 'Escáner de documento';
-      $('step2Sub').textContent = 'Analizando bordes del documento...';
+      $('step2Sub').textContent = 'Encuadrando documento...';
       closeCropEditor();
       updateFilterChips();
       setStep('step2');
+      $('procOverlayText').textContent = 'Encuadrando...';
       $('procOverlay').classList.remove('hidden');
       const res = await detectDocumentCornersAsync(raw);
       state.singleCorners = res.corners;
       if (res.confident) {
-        state.baseCanvas = warpPerspective(raw, res.corners, CONFIG.MAX_UPLOAD_DIM);
+        setBaseCanvas(warpPerspective(raw, res.corners, CONFIG.MAX_UPLOAD_DIM));
         $('step2Title').textContent = 'Documento recortado y enderezado';
         $('step2Sub').textContent = 'Si deseas afinar los bordes, pulsa «✂ Esquinas».';
       } else {
-        state.baseCanvas = raw;
+        setBaseCanvas(raw);
         $('step2Title').textContent = 'Foto completa lista';
         $('step2Sub').textContent = 'Ajusta las esquinas si quieres recortar el fondo.';
         showToast('Ajusta las esquinas si quieres recortar');
@@ -2369,7 +2605,7 @@ async function handleImageFiles(files) {
         const res = await detectDocumentCornersAsync(raw);
         scannedCanvases.push(res.confident ? warpPerspective(raw, res.corners, 1400) : raw);
       }
-      state.baseCanvas = composeImagesToBase(scannedCanvases);
+      setBaseCanvas(composeImagesToBase(scannedCanvases));
       $('btnAdjustCrop').classList.add('hidden');
       $('step2Title').textContent = `${imgs.length} fotos en una hoja`;
       $('step2Sub').textContent = 'Elige el acabado ideal. Todo se procesa gratis en tu celular.';
@@ -2464,6 +2700,50 @@ function rotateCurrentCropSource() {
 
 $('btnCropRotate').addEventListener('click', rotateCurrentCropSource);
 $('btnIdRotate').addEventListener('click', rotateCurrentCropSource);
+
+function flipCurrentCropSource180() {
+  if (!state.cropSourceCanvas) return;
+  const flipped = rotateCanvas180(state.cropSourceCanvas);
+  state.cropSourceCanvas = flipped;
+  if (state.cropCorners) {
+    state.cropCorners = orderCorners(state.cropCorners.map((p) => ({ x: 1 - p.x, y: 1 - p.y })));
+  }
+  if (state.cropTarget === 'single') {
+    state.singleSourceCanvas = flipped;
+    state.singleCorners = state.cropCorners ? state.cropCorners.map((p) => ({ x: p.x, y: p.y })) : fullImageCorners();
+  } else if (state.cropTarget === 'cedulaFront') {
+    state.cedulaFrontRaw = flipped;
+  } else if (state.cropTarget === 'cedulaBack') {
+    state.cedulaBackRaw = flipped;
+  }
+  state.idPanX = -state.idPanX;
+  state.idPanY = -state.idPanY;
+  drawCropEditor();
+}
+$('btnIdFlip180').addEventListener('click', flipCurrentCropSource180);
+
+// Toggle guía visual translúcida
+function toggleIdGuide() {
+  state.showIdGuide = !state.showIdGuide;
+  updateGuideVisibility();
+}
+$('btnToggleGuideStep').addEventListener('click', toggleIdGuide);
+$('btnToggleGuideCrop').addEventListener('click', toggleIdGuide);
+
+// Selector de tamaño de cédula: Tamaño real 100% (85.6×54mm) vs Ampliada 150% (128.4×81mm)
+document.querySelectorAll('.scale-btn[data-cedula-scale]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const newScale = parseFloat(btn.dataset.cedulaScale) || 1.5;
+    if (Math.abs(newScale - state.cedulaScale) < 0.01) return;
+    state.cedulaScale = newScale;
+    updateCedulaScaleUI();
+    if (state.esCedula && state.cedulaFront && state.cedulaBack) {
+      setBaseCanvas(composeCedula150(state.cedulaFront, state.cedulaBack));
+      $('step2Title').textContent = `Cédula al ${getCedulaPercentLabel()} lista`;
+      renderPreview();
+    }
+  });
+});
 
 const cropCv = $('cropCanvas');
 cropCv.addEventListener('pointerdown', (e) => {
@@ -2577,12 +2857,13 @@ $('btnApplyCrop').addEventListener('click', () => {
       state.kind = 'imagen';
       state.esCedula = true;
       state.rotation = 0;
-      state.baseCanvas = composeCedula150(state.cedulaFront, state.cedulaBack);
+      setBaseCanvas(composeCedula150(state.cedulaFront, state.cedulaBack));
       $('multiThumbStrip').classList.add('hidden');
       $('btnAdjustCrop').classList.add('hidden');
-      $('step2Title').textContent = 'Cédula al 150% lista';
+      $('step2Title').textContent = `Cédula al ${getCedulaPercentLabel()} lista`;
       $('step2Sub').textContent = 'Frente actualizado. Vista previa exacta en hoja Carta vertical.';
       updateFilterChips();
+      updateCedulaScaleUI();
       setStep('step2');
       renderPreview();
       showToast('Frente actualizado');
@@ -2591,6 +2872,7 @@ $('btnApplyCrop').addEventListener('click', () => {
     $('cedulaHint').innerHTML = 'Paso 2 de 2: ahora toma la foto del <strong>reverso</strong> de la cédula.';
     $('btnCaptureFront').classList.add('hidden');
     $('btnCaptureBack').classList.remove('hidden');
+    updateGuideVisibility();
     setStep('stepCedula');
     return;
   }
@@ -2607,13 +2889,14 @@ $('btnApplyCrop').addEventListener('click', () => {
     state.filter = 'bn';
     state.modoColor = 'bn';
     state.tamano = 'carta';
-    state.baseCanvas = composeCedula150(state.cedulaFront, state.cedulaBack);
+    setBaseCanvas(composeCedula150(state.cedulaFront, state.cedulaBack));
     $('multiThumbStrip').classList.add('hidden');
     $('btnAdjustCrop').classList.add('hidden');
-    $('step2Title').textContent = 'Cédula al 150% lista';
+    $('step2Title').textContent = `Cédula al ${getCedulaPercentLabel()} lista`;
     $('step2Sub').textContent = 'Vista previa exacta en hoja Carta vertical (Frente arriba, Reverso abajo).';
     closeCropEditor();
     updateFilterChips();
+    updateCedulaScaleUI();
     setStep('step2');
     renderPreview();
     return;
@@ -2621,7 +2904,7 @@ $('btnApplyCrop').addEventListener('click', () => {
 
   // Documento normal de 1 foto
   state.singleCorners = state.cropCorners.map((p) => ({ x: p.x, y: p.y }));
-  state.baseCanvas = warped;
+  setBaseCanvas(warped);
   state.rotation = 0;
   closeCropEditor();
   renderPreview();
@@ -2658,7 +2941,7 @@ $('btnReset').addEventListener('click', () => {
   state.filter = state.esCedula ? 'bn' : 'color';
   if (state.singleSourceCanvas) {
     state.singleCorners = detectDocumentCorners(state.singleSourceCanvas);
-    state.baseCanvas = warpPerspective(state.singleSourceCanvas, state.singleCorners, CONFIG.MAX_UPLOAD_DIM);
+    setBaseCanvas(warpPerspective(state.singleSourceCanvas, state.singleCorners, CONFIG.MAX_UPLOAD_DIM));
   }
   updateFilterChips();
   renderPreview();
@@ -2720,7 +3003,23 @@ $('btnToggleRoundCorners').addEventListener('click', () => {
   renderPreview();
 });
 
-// ---------- Corregir cédula sin recargar (Repetir frente / reverso / Intercambiar caras) ----------
+// ---------- Corregir cédula sin recargar (Voltear 180°, Repetir frente/reverso, Intercambiar caras) ----------
+$('btnFlipFront180').addEventListener('click', () => {
+  if (!state.cedulaFront) return;
+  state.cedulaFront = rotateCanvas180(state.cedulaFront);
+  if (state.cedulaFrontRaw) state.cedulaFrontRaw = rotateCanvas180(state.cedulaFrontRaw);
+  setBaseCanvas(composeCedula150(state.cedulaFront, state.cedulaBack));
+  renderPreview();
+  showToast('Frente volteado 180°');
+});
+$('btnFlipBack180').addEventListener('click', () => {
+  if (!state.cedulaBack) return;
+  state.cedulaBack = rotateCanvas180(state.cedulaBack);
+  if (state.cedulaBackRaw) state.cedulaBackRaw = rotateCanvas180(state.cedulaBackRaw);
+  setBaseCanvas(composeCedula150(state.cedulaFront, state.cedulaBack));
+  renderPreview();
+  showToast('Reverso volteado 180°');
+});
 $('btnRetakeFront').addEventListener('click', () => $('inputCedulaFront').click());
 $('btnRetakeBack').addEventListener('click', () => $('inputCedulaBack').click());
 $('btnSwapFaces').addEventListener('click', () => {
@@ -2735,7 +3034,7 @@ $('btnSwapFaces').addEventListener('click', () => {
   state.cedulaFrontCorners = state.cedulaBackCorners;
   state.cedulaBackCorners = tmpC;
   state.rotation = 0;
-  state.baseCanvas = composeCedula150(state.cedulaFront, state.cedulaBack);
+  setBaseCanvas(composeCedula150(state.cedulaFront, state.cedulaBack));
   renderPreview();
   showToast('Caras intercambiadas');
 });
@@ -2885,9 +3184,10 @@ $('btnSendPrint').addEventListener('click', async () => {
     const uid = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2, 8));
     const safeSlug = state.tienda.slug.replace(/[^a-z0-9-_]/g, '') || 'general';
     const storagePath = `${safeSlug}/${uid}.${ext}`;
+    const cedLabel = state.cedulaScale <= 1.05 ? '100' : '150';
     const displayName = isPdf
       ? state.pdfFile.name
-      : (state.esCedula ? `Cedula_150_${uid.slice(0, 6)}.jpg` : `Foto_${uid.slice(0, 6)}.jpg`);
+      : (state.esCedula ? `Cedula_${cedLabel}_${uid.slice(0, 6)}.jpg` : `Foto_${uid.slice(0, 6)}.jpg`);
 
     // 1. Subir archivo a Supabase Storage
     const upRes = await fetch(`${base}/storage/v1/object/${CONFIG.BUCKET}/${storagePath}`, {
